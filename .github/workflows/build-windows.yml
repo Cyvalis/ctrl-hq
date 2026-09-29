@@ -1,0 +1,50 @@
+name: Build CTRL HQ for Windows
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows Installer
+    runs-on: windows-latest
+
+    steps:
+      - name: Download CTRL HQ source
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Make downloads more tolerant
+        shell: pwsh
+        run: |
+          npm config set fetch-retries 5
+          npm config set fetch-retry-factor 2
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+
+      - name: Install CTRL HQ dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build CTRL HQ
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: CTRL-HQ-Windows-${{ github.run_number }}
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
