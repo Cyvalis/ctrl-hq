@@ -1,57 +1,76 @@
-# CTRL HQ v0.3
+# CTRL HQ v0.4.0
 
-Desktop-first personal creator control centre for streaming, clips, videos, publishing and creator analytics.
+Personal desktop creator control centre for planning streams, capturing moments, managing content, tracking publishing and reviewing performance.
 
-## v0.3 highlights
+## What is new in v0.4
 
-- Today creator dashboard and Ctrl+K quick capture
-- Five-stage content pipeline with scheduling, platforms, hooks, notes and manual performance metrics
-- Media Library with drag/drop import, image previews, video/audio playback and links back to content items
-- Imported media stored locally in IndexedDB instead of localStorage
-- Stream planner and full-screen Stream Mode with timer, goals, talking points and timestamped moments
-- `Clip This` creates a new Content Inbox item automatically
-- Completed stream History with duration, goals, captured moments and generated clips
-- Post-stream reviews with rating, recap, what worked, improvements and next-stream idea
-- Publishing calendar
-- Insights based on real values you enter or sync; CTRL HQ does not invent platform performance
-- Optional read-only Twitch Helix connection for account/live status
-- Optional read-only YouTube Data API connection for channel statistics
-- JSON workspace backup/restore
+- Native Twitch Device Authorization in the installed Windows app.
+- Twitch live-status detection.
+- Real Twitch clip creation from Stream Mode while live.
+- Real Twitch stream markers from Stream Mode while live.
+- Streamlabs Desktop Remote Control support.
+- Streamlabs live/recording/replay-buffer status.
+- Streamlabs scene switching from Stream Mode.
+- Streamlabs Save Replay from Stream Mode.
+- OBS Studio WebSocket 5.x remains supported as an alternative stream app.
+- Stream app state is shown on Today and inside Stream Mode.
+- Twitch OAuth and Streamlabs Remote Control tokens are kept in Electron/Windows secure storage.
+- JSON backups omit Twitch access tokens, Streamlabs tokens, OBS passwords and YouTube API keys.
+- GitHub Actions Windows build workflow included.
 
-## Fastest way to use it
+## Install / build through GitHub Actions
 
-Open `CTRL-HQ-Preview.html` in a modern desktop browser. There is no setup and the app saves locally.
+Upload the contents of this project into your existing CTRL HQ GitHub repository and commit to `main`.
 
-## Run as a desktop window
+The included `.github/workflows/build-windows.yml` workflow runs automatically. When it turns green:
 
-1. Install Node.js LTS.
-2. Double-click `START-CTRL-HQ.bat`.
-3. The first launch installs Electron; later launches open CTRL HQ directly.
+1. Open the completed workflow run.
+2. Scroll to **Artifacts**.
+3. Download `CTRL-HQ-Windows-<number>`.
+4. Extract the ZIP.
+5. Run the CTRL HQ Setup `.exe`.
 
-Or from a terminal:
+You can also run the workflow manually from **Actions → Build CTRL HQ for Windows → Run workflow**.
 
-```powershell
-npm install
-npm start
-```
+## Connect Streamlabs Desktop
 
-## Build a Windows installer
+1. Open Streamlabs Desktop.
+2. Open **Settings → Remote Control**.
+3. Click the QR code and choose **Show details**.
+4. Copy the API token shown there. The default port is `59650`.
+5. Open **CTRL HQ → Settings → Streamlabs Desktop → Connect**.
+6. Leave host as `127.0.0.1` and port as `59650` if Streamlabs is on the same computer.
+7. Paste the token and press **Save & connect**.
+8. Enable auto-connect if you want CTRL HQ to reconnect whenever it opens.
 
-Double-click `BUILD-WINDOWS.bat`, or run:
+Once connected, Stream Mode can show the active scene, stream/record/replay status, switch scenes and save the Streamlabs replay buffer.
 
-```powershell
-npm install
-npm run dist
-```
+## Connect Twitch
 
-The NSIS installer is produced inside the `dist` folder.
+The installed app uses Twitch's device authorization flow. It does not need your Client Secret and it does not ask you to paste an OAuth access token.
 
-## Platform integrations
+1. Create a Twitch developer application and copy its **Client ID**.
+2. Open **CTRL HQ → Settings → Twitch → Connect**.
+3. Paste the Client ID.
+4. Press **Connect with Twitch**.
+5. CTRL HQ opens Twitch in your browser and shows an activation code.
+6. Approve the requested permissions.
+7. Return to CTRL HQ. The connection completes automatically.
 
-Twitch currently uses a channel username, Twitch developer Client ID, and OAuth access token for read-only Helix calls. The standalone preview stores these values in localStorage, so only configure it on your own computer.
+CTRL HQ requests permissions for stream markers and clip creation. When your channel is live, **Clip This** creates a Twitch clip as well as a Content Inbox item, and **Mark Moment** creates a Twitch stream marker as well as the local timestamp.
 
-YouTube currently uses a Channel ID and YouTube Data API key for read-only channel statistics. Uploading and publishing OAuth are intentionally not faked in this release.
+## OBS Studio instead of Streamlabs
 
-## Storage
+CTRL HQ also supports OBS Studio WebSocket 5.x. In OBS Studio open **Tools → WebSocket Server Settings**, then enter its host, port and password in **CTRL HQ → Settings → OBS Studio**.
 
-Workspace data is stored locally. Large imported media blobs are stored separately in IndexedDB and therefore are not included in the JSON workspace backup.
+If both Streamlabs and OBS are connected, Streamlabs is treated as the primary Stream Mode control surface.
+
+## Existing v0.3 data
+
+CTRL HQ automatically migrates the existing local v0.3 workspace when v0.4 starts. Your content pipeline, streams, reviews, media metadata and targets remain available.
+
+## Notes
+
+- The standalone HTML preview remains useful for the planning/content-management features, but native Twitch authorization and Streamlabs Desktop controls require the installed Electron build.
+- Streamlabs replay saving requires Replay Buffer to already be enabled and running in Streamlabs Desktop.
+- Media files stored in IndexedDB are not included in the JSON workspace export.
