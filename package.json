@@ -1,0 +1,27 @@
+{
+  "name": "ctrl-hq",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Personal desktop creator control centre",
+  "main": "electron.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "uk.ctrlbxt.ctrlhq",
+    "productName": "CTRL HQ",
+    "files": [
+      "CTRL-HQ-Preview.html",
+      "electron.cjs"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  }
+}
