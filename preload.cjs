@@ -4,6 +4,16 @@ contextBridge.exposeInMainWorld('ctrlhq', {
   native: true,
   info: () => ipcRenderer.invoke('native:info'),
   openExternal: (url) => ipcRenderer.invoke('native:openExternal', url),
+  secrets: {
+    get: (key) => ipcRenderer.invoke('native:secret:get', key),
+    set: (key, value) => ipcRenderer.invoke('native:secret:set', { key, value })
+  },
+  media: {
+    pickFiles: () => ipcRenderer.invoke('media:pick'),
+    exists: (filePath) => ipcRenderer.invoke('media:exists', filePath),
+    fileUrl: (filePath) => ipcRenderer.invoke('media:fileUrl', filePath),
+    reveal: (filePath) => ipcRenderer.invoke('media:reveal', filePath)
+  },
   streamlabs: {
     connect: (config) => ipcRenderer.invoke('streamlabs:connect', config),
     status: () => ipcRenderer.invoke('streamlabs:status'),

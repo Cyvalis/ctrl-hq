@@ -1,5 +1,6 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const SockJS = require('sockjs-client');
 
@@ -351,6 +352,57 @@ app.whenReady().then(() => {
   ipcMain.handle('native:openExternal', async (_event, url) => {
     if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('Only web links can be opened.');
     await shell.openExternal(url);
+    return true;
+  });
+
+  ipcMain.handle('native:secret:get', (_event, key) => {
+    const allowed = new Set(['obsPassword', 'youtubeApiKey']);
+    if (!allowed.has(String(key))) throw new Error('Unsupported secure setting.');
+    return getSecureSecret(String(key));
+  });
+
+  ipcMain.handle('native:secret:set', (_event, { key, value }) => {
+    const allowed = new Set(['obsPassword', 'youtubeApiKey']);
+    if (!allowed.has(String(key))) throw new Error('Unsupported secure setting.');
+    setSecureSecret(String(key), String(value || ''));
+    return true;
+  });
+
+  ipcMain.handle('media:pick', async () => {
+    const result = await dialog.showOpenDialog({
+      title: 'Import media into CTRL HQ',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Media', extensions: ['mp4','mov','mkv','webm','avi','m4v','png','jpg','jpeg','gif','webp','bmp','mp3','wav','flac','m4a','aac','ogg'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    });
+    if (result.canceled) return [];
+    const rows = [];
+    for (const filePath of result.filePaths) {
+      try {
+        const stat = await fs.promises.stat(filePath);
+        if (!stat.isFile()) continue;
+        rows.push({ path: filePath, name: path.basename(filePath), size: stat.size });
+      } catch {}
+    }
+    return rows;
+  });
+
+  ipcMain.handle('media:exists', (_event, filePath) => {
+    try { return fs.existsSync(String(filePath || '')); } catch { return false; }
+  });
+
+  ipcMain.handle('media:fileUrl', (_event, filePath) => {
+    const value = String(filePath || '');
+    if (!value || !fs.existsSync(value)) throw new Error('Media file could not be found.');
+    return pathToFileURL(value).href;
+  });
+
+  ipcMain.handle('media:reveal', (_event, filePath) => {
+    const value = String(filePath || '');
+    if (!value || !fs.existsSync(value)) throw new Error('Media file could not be found.');
+    shell.showItemInFolder(value);
     return true;
   });
 

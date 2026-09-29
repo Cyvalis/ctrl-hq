@@ -1,20 +1,21 @@
 {
   "name": "ctrl-hq",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Personal desktop creator control centre",
   "main": "electron.cjs",
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "dist": "electron-builder --win nsis --publish never"
+    "dist": "electron-builder --win nsis --publish never",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
-    "sockjs-client": "^1.6.1"
+    "sockjs-client": "1.6.1"
   },
   "devDependencies": {
-    "electron": "latest",
-    "electron-builder": "latest"
+    "electron": "44.4.5",
+    "electron-builder": "26.15.3"
   },
   "build": {
     "appId": "uk.ctrlbxt.ctrlhq",

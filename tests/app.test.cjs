@@ -1,0 +1,169 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
+
+const root = path.resolve(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'CTRL-HQ-Preview.html'), 'utf8');
+const electron = fs.readFileSync(path.join(root, 'electron.cjs'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'preload.cjs'), 'utf8');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
+function appScript({ runnable = false } = {}) {
+  const start = html.lastIndexOf('<script>');
+  const end = html.lastIndexOf('</script>');
+  assert.ok(start >= 0 && end > start, 'main app script should exist');
+  let js = html.slice(start + '<script>'.length, end);
+  if (runnable) {
+    const bootstrap = "document.querySelector('#search').addEventListener";
+    const cut = js.indexOf(bootstrap);
+    assert.ok(cut > 0, 'bootstrap marker should exist');
+    js = js.slice(0, cut);
+  }
+  return js;
+}
+
+function runtime() {
+  const store = new Map();
+  const context = vm.createContext({
+    console,
+    URL,
+    URLSearchParams,
+    TextEncoder,
+    crypto: webcrypto,
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    localStorage: {
+      getItem: (k) => store.has(k) ? store.get(k) : null,
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    window: {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    confirm: () => true,
+  });
+  new vm.Script(appScript({ runnable: true }), { filename: 'CTRL-HQ-Preview.html' }).runInContext(context);
+  return context;
+}
+
+test('application JavaScript parses', () => {
+  assert.doesNotThrow(() => new vm.Script(appScript(), { filename: 'CTRL-HQ-Preview.html' }));
+});
+
+test('prototype prompt dialogs are gone', () => {
+  assert.equal(/\bprompt\s*\(/.test(html), false);
+  assert.match(html, /id="streamEditModal"/);
+  assert.match(html, /id="linkModal"/);
+});
+
+test('dependencies are pinned rather than latest ranges', () => {
+  assert.equal(pkg.version, '0.5.1');
+  assert.equal(pkg.devDependencies.electron, '44.4.5');
+  assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
+  assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
+  for (const value of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
+    assert.equal(String(value).includes('latest'), false);
+    assert.equal(String(value).startsWith('^'), false);
+    assert.equal(String(value).startsWith('~'), false);
+  }
+});
+
+test('old workspaces migrate without losing collections', () => {
+  const ctx = runtime();
+  const out = vm.runInContext(`JSON.stringify(migrate({
+    version: 4,
+    weeklyTargets: { Twitch: 2 },
+    items: [{ id:'i', title:'Old item', stage:'Inbox', type:'Idea', platform:['Twitch'], priority:'Normal', createdAt:new Date().toISOString() }],
+    streams: [{ id:'s', title:'Old stream', date:'2026-09-01', time:'20:00', goals:[], moments:[] }],
+    assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
+  }))`, ctx);
+  const migrated = JSON.parse(out);
+  assert.equal(migrated.version, 5.1);
+  assert.equal(migrated.items.length, 1);
+  assert.equal(migrated.streams.length, 1);
+  assert.equal(migrated.assets.length, 1);
+  assert.deepEqual(migrated.items[0].metrics, { views: 0, likes: 0, comments: 0 });
+});
+
+test('calendar date keys use local time rather than UTC date slicing', () => {
+  const previous = process.env.TZ;
+  process.env.TZ = 'Europe/London';
+  try {
+    const ctx = runtime();
+    const key = vm.runInContext(`localDateKey(new Date('2026-06-01T23:30:00Z'))`, ctx);
+    assert.equal(key, '2026-06-02');
+  } finally {
+    if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous;
+  }
+});
+
+test('backup payload strips credentials and adds a format envelope', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`(() => {
+    state=seedState();
+    state.integrations.twitch.accessToken='twitch-secret';
+    state.integrations.streamlabs.token='sl-secret';
+    state.integrations.obs.password='obs-secret';
+    state.integrations.youtube.apiKey='yt-secret';
+    return JSON.stringify(backupPayload());
+  })()`, ctx);
+  const payload = JSON.parse(raw);
+  assert.equal(payload.format, 'ctrl-hq-backup');
+  assert.equal(payload.appVersion, '0.5.1');
+  assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
+  assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
+  assert.equal(payload.workspace.integrations.obs.password, '');
+  assert.equal(payload.workspace.integrations.youtube.apiKey, '');
+});
+
+test('starting another stream resumes the already-live session instead of creating two', () => {
+  const ctx = runtime();
+  ctx.document = { querySelector: () => ({ classList: { add() {}, remove() {}, contains() { return false; } } }) };
+  const result = vm.runInContext(`(() => {
+    save=()=>{}; renderStreamMode=()=>{}; toast=()=>{};
+    state.streams=[
+      {id:'live',title:'Existing',status:'Live',startedAt:'2026-09-30T18:00:00Z',goals:[],completedGoals:[],talkingPoints:[],moments:[]},
+      {id:'new',title:'New',status:'Planned',goals:[],completedGoals:[],talkingPoints:[],moments:[]}
+    ];
+    startStream('new');
+    return JSON.stringify({streamId,statuses:state.streams.map(s=>[s.id,s.status])});
+  })()`, ctx);
+  const parsed = JSON.parse(result);
+  assert.equal(parsed.streamId, 'live');
+  assert.deepEqual(parsed.statuses, [['live','Live'],['new','Planned']]);
+});
+
+test('desktop bridge contains secure secrets and path-based media IPC', () => {
+  assert.match(electron, /native:secret:get/);
+  assert.match(electron, /media:pick/);
+  assert.match(electron, /media:fileUrl/);
+  assert.match(preload, /secrets:/);
+  assert.match(preload, /pickFiles/);
+});
+
+test('one media file can be linked to multiple content projects', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`(() => {
+    state=seedState();
+    state.items=[
+      {id:'a',title:'Clip A',stage:'Editing',type:'Clip',platform:['Shorts'],priority:'Normal',assetIds:['vod'],metrics:{}},
+      {id:'b',title:'Clip B',stage:'Editing',type:'Clip',platform:['TikTok'],priority:'Normal',assetIds:['vod'],metrics:{}}
+    ];
+    state.assets=[{id:'vod',name:'stream.mp4',kind:'Video',size:100,contentItemId:'a'}];
+    reconcileAssetLinks();
+    return JSON.stringify({asset:state.assets[0],a:state.items[0],b:state.items[1]});
+  })()`, ctx);
+  const data = JSON.parse(raw);
+  assert.deepEqual(new Set(data.asset.contentItemIds), new Set(['a','b']));
+  assert.deepEqual(data.a.assetIds, ['vod']);
+  assert.deepEqual(data.b.assetIds, ['vod']);
+});
+
+test('desktop media references never delete the original source file', () => {
+  assert.equal(/fs\.(unlink|rm|rmSync|unlinkSync)\s*\(/.test(electron), false);
+  assert.match(html, /The original file will not be deleted/);
+});
