@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 echo.
 echo =====================================
-echo       Building CTRL HQ v0.5.1
+echo       Building CTRL HQ v0.5.2
 echo =====================================
 echo.
 call npm install --no-audit --no-fund

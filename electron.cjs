@@ -1,10 +1,13 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog, desktopCapturer, session } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const SockJS = require('sockjs-client');
 
 let secureCache = null;
+let mainWindow = null;
+let selectedCaptureSourceId = '';
+
 
 function secureFile() {
   return path.join(app.getPath('userData'), 'ctrl-hq-secure.json');
@@ -225,10 +228,11 @@ class StreamlabsBridge {
 
   async refresh() {
     if (!this.connected) return { connected: false };
-    const [scenes, activeSceneId, model] = await Promise.all([
+    const [scenes, activeSceneId, model, transitions] = await Promise.all([
       this.request('ScenesService', 'getScenes'),
       this.request('ScenesService', 'activeSceneId'),
-      this.request('StreamingService', 'getModel')
+      this.request('StreamingService', 'getModel'),
+      this.request('TransitionsService', 'getModel').catch(() => ({ studioMode: false }))
     ]);
     const sceneList = Array.isArray(scenes) ? scenes.map((scene) => ({ id: scene.id, name: scene.name })).filter((scene) => scene.id && scene.name) : [];
     const active = sceneList.find((scene) => scene.id === activeSceneId);
@@ -245,8 +249,24 @@ class StreamlabsBridge {
       replayBufferStatus,
       streaming: streamingStatus !== 'offline',
       recording: recordingStatus !== 'offline',
-      replay: replayBufferStatus !== 'offline'
+      replay: replayBufferStatus !== 'offline',
+      studioMode: !!transitions?.studioMode
     };
+  }
+
+  async setStudioMode(enabled) {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    await this.request('TransitionsService', enabled ? 'enableStudioMode' : 'disableStudioMode');
+    return this.refresh();
+  }
+
+  async takeStudioTransition() {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    const model = await this.request('TransitionsService', 'getModel');
+    if (!model?.studioMode) throw new Error('Enable Streamlabs Studio Mode first.');
+    await this.request('TransitionsService', 'executeStudioModeTransition');
+    await new Promise(resolve => setTimeout(resolve, 120));
+    return this.refresh();
   }
 
   async setScene(sceneId) {
@@ -265,6 +285,128 @@ class StreamlabsBridge {
 }
 
 const streamlabs = new StreamlabsBridge();
+
+class TwitchChatBridge {
+  constructor() {
+    this.ws = null;
+    this.running = false;
+    this.clientId = '';
+    this.userId = '';
+    this.webContents = null;
+    this.generation = 0;
+  }
+
+  emit(type, payload = {}) {
+    if (this.webContents && !this.webContents.isDestroyed()) {
+      this.webContents.send('twitch:chat:event', { type, ...payload });
+    }
+  }
+
+  stop() {
+    this.running = false;
+    this.generation += 1;
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      try { ws.close(); } catch {}
+    }
+  }
+
+  async start(clientId, userId, webContents) {
+    this.stop();
+    if (!clientId || !userId) throw new Error('Twitch account information is missing.');
+    const { validation } = await validTwitchToken(clientId);
+    const scopes = new Set(validation.scopes || []);
+    if (!scopes.has('user:read:chat')) {
+      throw new Error('Reconnect Twitch and approve the chat permission first.');
+    }
+    this.running = true;
+    this.clientId = clientId;
+    this.userId = userId;
+    this.webContents = webContents;
+    const generation = ++this.generation;
+    await this.connect('wss://eventsub.wss.twitch.tv/ws', false, generation);
+    return { connected: true };
+  }
+
+  async connect(url, isReconnect, generation) {
+    if (!this.running || generation !== this.generation) return;
+    const { secrets } = await validTwitchToken(this.clientId);
+    const ws = new WebSocket(url);
+    this.ws = ws;
+    let welcomed = false;
+
+    ws.onopen = () => this.emit('status', { connected: false, message: 'Connecting to Twitch chat…' });
+    ws.onmessage = async event => {
+      if (!this.running || generation !== this.generation || ws !== this.ws) return;
+      let msg;
+      try { msg = JSON.parse(String(event.data || '')); } catch { return; }
+      const type = msg?.metadata?.message_type;
+      if (type === 'session_welcome') {
+        welcomed = true;
+        this.emit('status', { connected: true, message: 'Chat connected' });
+        if (!isReconnect) {
+          const sessionId = msg?.payload?.session?.id;
+          if (!sessionId) return;
+          try {
+            const result = await jsonFetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
+              method: 'POST',
+              headers: {
+                'Client-Id': this.clientId,
+                Authorization: `Bearer ${secrets.accessToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                type: 'channel.chat.message',
+                version: '1',
+                condition: { broadcaster_user_id: this.userId, user_id: this.userId },
+                transport: { method: 'websocket', session_id: sessionId }
+              })
+            });
+            if (!result.ok) throw new Error(result.data?.message || `Twitch returned ${result.status}`);
+          } catch (error) {
+            this.emit('error', { message: error.message || 'Could not subscribe to Twitch chat.' });
+          }
+        }
+        return;
+      }
+      if (type === 'session_reconnect') {
+        const reconnectUrl = msg?.payload?.session?.reconnect_url;
+        if (reconnectUrl) {
+          const old = this.ws;
+          this.connect(reconnectUrl, true, generation).catch(error => this.emit('error', { message: error.message }));
+          setTimeout(() => { try { old?.close(); } catch {} }, 500);
+        }
+        return;
+      }
+      if (type === 'notification' && msg?.metadata?.subscription_type === 'channel.chat.message') {
+        const e = msg?.payload?.event || {};
+        this.emit('message', {
+          id: e.message_id || `${Date.now()}`,
+          userId: e.chatter_user_id || '',
+          login: e.chatter_user_login || '',
+          displayName: e.chatter_user_name || e.chatter_user_login || 'Viewer',
+          color: e.color || '',
+          text: e.message?.text || '',
+          badges: Array.isArray(e.badges) ? e.badges : [],
+          sentAt: msg?.metadata?.message_timestamp || new Date().toISOString()
+        });
+      }
+    };
+    ws.onerror = () => this.emit('status', { connected: false, message: 'Twitch chat connection error' });
+    ws.onclose = () => {
+      if (!this.running || generation !== this.generation || ws !== this.ws) return;
+      this.emit('status', { connected: false, message: 'Chat disconnected — reconnecting…' });
+      setTimeout(() => {
+        if (this.running && generation === this.generation) {
+          this.connect('wss://eventsub.wss.twitch.tv/ws', false, generation).catch(() => {});
+        }
+      }, welcomed ? 2000 : 4000);
+    };
+  }
+}
+
+const twitchChat = new TwitchChatBridge();
 
 async function jsonFetch(url, options = {}) {
   const response = await fetch(url, options);
@@ -335,6 +477,8 @@ function createWindow() {
     }
   });
 
+  mainWindow = win;
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   win.loadFile(path.join(__dirname, 'CTRL-HQ-Preview.html'));
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -343,6 +487,18 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } });
+      const selected = sources.find(source => source.id === selectedCaptureSourceId)
+        || sources.find(source => /projector/i.test(source.name) && /streamlabs|obs/i.test(source.name))
+        || sources.find(source => /streamlabs desktop|streamlabs obs|obs studio/i.test(source.name));
+      if (!selected) return callback(null);
+      callback({ video: selected });
+    } catch {
+      callback(null);
+    }
+  });
   ipcMain.handle('native:info', () => ({
     platform: process.platform,
     version: app.getVersion(),
@@ -365,6 +521,18 @@ app.whenReady().then(() => {
     const allowed = new Set(['obsPassword', 'youtubeApiKey']);
     if (!allowed.has(String(key))) throw new Error('Unsupported secure setting.');
     setSecureSecret(String(key), String(value || ''));
+    return true;
+  });
+
+  ipcMain.handle('preview:listSources', async () => {
+    const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } });
+    return sources
+      .filter(source => source.name && source.id)
+      .map(source => ({ id: source.id, name: source.name, type: source.id.startsWith('screen:') ? 'screen' : 'window' }));
+  });
+
+  ipcMain.handle('preview:selectSource', (_event, sourceId) => {
+    selectedCaptureSourceId = String(sourceId || '');
     return true;
   });
 
@@ -454,7 +622,17 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle('twitch:chat:start', async (event, { clientId, userId }) => {
+    return twitchChat.start(String(clientId || ''), String(userId || ''), event.sender);
+  });
+
+  ipcMain.handle('twitch:chat:stop', () => {
+    twitchChat.stop();
+    return true;
+  });
+
   ipcMain.handle('twitch:disconnect', () => {
+    twitchChat.stop();
     clearTwitchSecrets();
     return true;
   });
@@ -506,6 +684,8 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('streamlabs:scene', async (_event, sceneId) => streamlabs.setScene(sceneId));
+  ipcMain.handle('streamlabs:studio', async (_event, enabled) => streamlabs.setStudioMode(!!enabled));
+  ipcMain.handle('streamlabs:take', async () => streamlabs.takeStudioTransition());
   ipcMain.handle('streamlabs:replay', async () => streamlabs.saveReplay());
   ipcMain.handle('streamlabs:disconnect', () => {
     streamlabs.close();
@@ -523,7 +703,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => streamlabs.close());
+app.on('before-quit', () => { streamlabs.close(); twitchChat.stop(); });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

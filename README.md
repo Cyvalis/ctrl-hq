@@ -1,104 +1,140 @@
-# CTRL HQ v0.5.1 — Foundation Pass
+# CTRL HQ v0.5.2 — Stream Mode Overhaul
 
-CTRL HQ is a personal Windows creator control centre for stream planning, live capture, clips, media, scheduling and post-stream production.
+CTRL HQ is a personal Windows creator control centre for stream planning, live control, clips, media, scheduling and post-stream production.
 
-v0.5.1 deliberately adds **no major new product area**. It hardens and finishes the workflows already present in v0.5 before feature expansion resumes.
+v0.5.2 stays inside the current feature freeze: it does not add a new product area. It upgrades **Stream Mode** into a proper control room while keeping the v0.5.1 foundation and data model intact.
 
-## What changed in v0.5.1
+## What changed in v0.5.2
 
-### Stream planning and live sessions
+### Control Room — Stream Mode without going live
 
-- Replaced the prototype `prompt()` stream editor with a proper desktop editor.
-- Stream title, category, date, time, goals and talking points can all be edited in one place.
-- A second stream can no longer accidentally be started while another CTRL HQ session is already live.
-- If CTRL HQ is closed/restarted during a session, the active session remains in the workspace and Today shows a **Resume Stream Mode** recovery banner.
-- Active stream plans cannot be deleted until the session is finished.
-- Finishing a stream now asks for confirmation before moving it to History.
-- Streamlabs Desktop and OBS auto-connect configurations now retry after a disconnect/restart.
+- **Open Control Room** from Streams even when Twitch is offline and no CTRL HQ stream session is running.
+- Use scenes, preview, Studio Mode, Twitch channel setup and chat without creating stream history.
+- A planned stream can be loaded into Control Room and later converted into a tracked session with **Start tracked session**.
+- Clip/note/moment capture stays disabled in the untracked Control Room so rehearsal work does not pollute stream history.
+- A normal tracked CTRL HQ stream session can still run while Twitch itself is offline.
 
-### Media Library
+### Live video preview
 
-- The installed Windows app no longer copies newly imported large recordings into browser IndexedDB.
-- New desktop imports store a **reference to the original file path** instead.
-- Original media files are never deleted by CTRL HQ; removing an item removes the Library reference only.
-- Missing/moved source files are detected in preview instead of failing silently.
-- Native media items can be revealed in File Explorer with **Show in folder**.
-- Existing v0.5 IndexedDB media remains compatible and can still be previewed.
-- One recording can now be linked to **multiple content projects**. This is important for a single stream/VOD feeding many clips.
-- Content edits and Clip Workspace edits keep the reverse media relationships in sync.
+- The installed desktop app can capture a Streamlabs Desktop, OBS Studio, projector, or screen source directly into Stream Mode.
+- CTRL HQ remembers the selected preview source.
+- A Streamlabs/OBS projector window is recommended when you want the cleanest program-only picture.
+- Preview is local desktop capture, so it does not depend on Twitch playback delay.
+- The standalone browser preview intentionally does not expose native desktop capture.
 
-### Content safety and consistency
+### Streamlabs / OBS Studio controls
 
-- Content deletion now requires confirmation.
-- Deleting content also clears its media links and source-moment project pointer.
-- Media linking uses a proper in-app picker instead of a numbered browser prompt.
+- Stream Mode now exposes Studio Mode state.
+- **Enable Studio / Disable Studio** controls Streamlabs Studio Mode or OBS Studio Mode.
+- When Studio Mode is on, the scene selector targets preview rather than immediately changing program.
+- **TAKE** performs the Studio Mode transition to program.
+- Existing stream/record/replay status and Save Replay remain available.
+- OBS Studio receives equivalent preview/program controls through obs-websocket where supported.
 
-### Calendar and scheduling
+### Twitch dashboard controls
 
-- Fixed local-date handling so scheduled content around midnight does not jump to the wrong calendar day because of UTC/BST conversion.
-- Stream-plan date defaults also use the computer's local date.
+- Stream Mode can load and edit the Twitch channel title.
+- Twitch category/game search is built into the channel panel.
+- **Update Twitch** writes the selected title/category using the connected Twitch account.
+- The dashboard remains useful while offline, so the next stream can be prepared before going live.
 
-### Credentials and privacy
+### Twitch live chat
 
-- Twitch and Streamlabs credentials continue to use Electron/Windows secure storage.
-- OBS WebSocket passwords now use secure storage in the installed app.
-- YouTube API keys now use secure storage in the installed app.
-- Existing OBS/YouTube secrets stored by v0.5 are migrated to secure storage on startup where possible.
-- Workspace exports strip Twitch, Streamlabs, OBS and YouTube secrets.
+- Twitch chat is displayed directly inside Stream Mode using Twitch EventSub WebSockets.
+- CTRL HQ can send chat messages as the connected broadcaster account.
+- Chat reconnects automatically after ordinary EventSub disconnects/reconnect requests.
+- The chat view keeps a bounded in-memory recent-message list instead of writing every chat message into the workspace.
 
-### Backup / restore
+### Twitch permission change
 
-- New backups include a CTRL HQ format/version envelope and export timestamp.
-- Restore validates that the file contains CTRL HQ workspace data before replacing the current workspace.
-- Restore shows the content/stream/media counts and requires confirmation.
-- Media metadata/path references are backed up; the original media files themselves are not copied into the JSON backup.
+v0.5.2 adds two permissions to the existing Twitch authorization:
 
-### Build reliability
+- `user:read:chat`
+- `user:write:chat`
 
-- Electron, electron-builder and sockjs-client are pinned to exact versions instead of `latest`/range dependencies.
-- `npm test` now runs before every GitHub Actions Windows build.
-- GitHub Actions uses Node 24 and will stop before packaging if the regression checks fail.
-- The current test suite checks source parsing, migration, local-time calendar behavior, credential stripping, duplicate-session protection, media IPC, many-to-many media links and non-destructive media removal.
+Existing v0.5.1 users should open **Settings → Twitch → Configure → Reconnect Twitch** once after installing v0.5.2. Your Client ID does not change.
 
-## Existing features retained
+The existing `channel:manage:broadcast` and `clips:edit` permissions are retained.
+
+## Existing foundation retained
+
+Everything from v0.5.1 remains in place, including:
 
 - Today creator dashboard and Quick Capture (`Ctrl+K`).
 - Content pipeline: Inbox → Planned → Editing → Ready → Published.
-- Content hooks, captions, notes, schedules, platforms, trim metadata and performance metrics.
-- Stream Planner, Stream Mode, objectives, talking points and moment log.
-- Twitch Device Authorization, live detection, clip creation and stream markers.
-- Streamlabs Desktop Remote Control, scene switching, status and replay-buffer saves.
-- OBS Studio WebSocket alternative support.
+- Stream planning, tracked sessions, objectives, talking points and moment capture.
+- Twitch clips and stream markers.
+- Streamlabs Remote Control and OBS Studio WebSocket support.
 - Stream History and post-stream reviews.
 - Post-stream Clip Workspace.
-- Media previews and content linking.
-- Weekly publishing calendar.
-- Manual Insights plus Twitch/YouTube account snapshots.
-- Workspace backup and restore.
+- Path-referenced desktop media library and many-to-many content/media links.
+- Local-time calendar handling.
+- Secure desktop credential storage.
+- Sanitised versioned workspace backups.
+- Automatic Streamlabs/OBS reconnect attempts.
+- Pinned dependencies and GitHub Actions regression checks.
 
-## Updating from v0.5.0
+## Updating from v0.5.1
 
-Install v0.5.1 over the existing CTRL HQ installation. Do **not** uninstall first.
+Install v0.5.2 over the existing installation. **Do not uninstall first.**
 
-The application keeps using the same local workspace. v0.5 data is migrated automatically. Existing browser-stored media remains available; new media imported through the installed v0.5.1 desktop app uses path references.
+CTRL HQ continues using the same local workspace and automatically migrates the workspace version to 5.2.
 
-As with any development build, exporting a workspace backup before installing is sensible.
+After installing, reconnect Twitch once to grant the new chat permissions:
+
+1. Open **Settings**.
+2. Find **Twitch**.
+3. Choose **Configure**.
+4. Choose **Reconnect Twitch**.
+5. Approve the Twitch authorization page.
+
+Streamlabs does not need to be reconfigured.
+
+## Using the new Stream Mode
+
+### Offline rehearsal / setup
+
+1. Open **Streams**.
+2. Click **Open Control Room**.
+3. Choose a preview source.
+4. Press **Start preview**.
+5. Enable Studio Mode if wanted.
+6. Select scenes and use **TAKE** to test transitions.
+7. Prepare the Twitch title/category.
+8. Read/send Twitch chat if Twitch is connected.
+9. Exit Control Room without creating a completed stream session.
+
+### Tracked stream session
+
+Start a planned stream as before. Stream Mode now opens the same cockpit, but session goals, timestamps, clips, notes and moments are active and are stored in Stream History.
+
+## Preview source recommendation
+
+For the best result, open a projector/output window in Streamlabs Desktop or OBS Studio and select that window in CTRL HQ's preview selector. Capturing the entire Streamlabs/OBS editor window also works, but naturally shows the editor chrome.
 
 ## Build through GitHub Actions
 
-Upload/replace the v0.5.1 project files in your existing private `ctrl-hq` repository and commit to `main`.
+Replace the previous project files in your private `ctrl-hq` repository and commit to `main`.
 
-The included `.github/workflows/build-windows.yml` workflow will:
+The included workflow will:
 
 1. Install the pinned dependencies.
 2. Run `npm test`.
-3. Build the NSIS Windows installer.
-4. Upload `CTRL-HQ-Windows-<run number>` as a private workflow artifact.
+3. Require all regression checks to pass.
+4. Build the private Windows NSIS installer.
+5. Upload `CTRL-HQ-Windows-<run number>` as the workflow artifact.
 
-When the run is green, download the artifact, extract it and run the CTRL HQ Setup `.exe` over your current installation.
+v0.5.2 currently has **13 regression tests** covering source parsing, migration, calendar time handling, backup sanitisation, duplicate-session protection, media safety/linking, offline Control Room, preview/studio IPC, and Twitch dashboard/chat wiring.
 
-## What is still intentionally not considered finished
+## Current QA focus
 
-This release is a foundation pass, not a declaration that every external workflow has been proven in every condition. The next work should remain QA/UX focused: live-test Twitch clip + marker failure cases, long Streamlabs sessions/restarts, missing/moved media paths, backup/restore from real data, and end-to-end post-stream production with an actual long recording.
+The next work should remain QA-oriented rather than expanding into v0.6. In particular, live-test:
 
-Major v0.6 feature development should wait until those real-world tests are clean.
+- Streamlabs preview source capture on the actual streaming PC.
+- Streamlabs Studio Mode scene preview + TAKE during a real session.
+- Twitch category search and title/category update.
+- Twitch EventSub chat receive/send and reconnect behaviour.
+- CTRL HQ restart while a tracked stream session is running.
+- Streamlabs restart while Control Room remains open.
+
+Any failures or awkward behaviour from those tests should be fixed before major new features resume.

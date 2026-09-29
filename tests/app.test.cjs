@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.5.1');
+  assert.equal(pkg.version, '0.5.2');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 5.1);
+  assert.equal(migrated.version, 5.2);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.5.1');
+  assert.equal(payload.appVersion, '0.5.2');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -166,4 +166,35 @@ test('one media file can be linked to multiple content projects', () => {
 test('desktop media references never delete the original source file', () => {
   assert.equal(/fs\.(unlink|rm|rmSync|unlinkSync)\s*\(/.test(electron), false);
   assert.match(html, /The original file will not be deleted/);
+});
+
+
+test('Stream Mode supports an offline Control Room without creating stream history', () => {
+  assert.match(html, /function openControlRoom\(/);
+  assert.match(html, /Control Room opened · no live session started/);
+  assert.match(html, /Offline Control Room/);
+  assert.match(html, /Start tracked session/);
+});
+
+test('Stream Mode cockpit includes native preview and studio transition controls', () => {
+  assert.match(html, /id="smPreviewVideo"/);
+  assert.match(html, /id="smStudioToggle"/);
+  assert.match(html, /id="smTakeButton"/);
+  assert.match(electron, /preview:listSources/);
+  assert.match(electron, /setDisplayMediaRequestHandler/);
+  assert.match(electron, /streamlabs:studio/);
+  assert.match(electron, /streamlabs:take/);
+  assert.match(preload, /setStudioMode/);
+  assert.match(preload, /takeTransition/);
+});
+
+test('Twitch dashboard and chat permissions are explicit and wired through the native bridge', () => {
+  assert.match(html, /channel:manage:broadcast/);
+  assert.match(html, /user:read:chat/);
+  assert.match(html, /user:write:chat/);
+  assert.match(html, /\/channels/);
+  assert.match(html, /\/chat\/messages/);
+  assert.match(electron, /channel\.chat\.message/);
+  assert.match(electron, /eventsub\/subscriptions/);
+  assert.match(preload, /onChatEvent/);
 });

@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     get: (key) => ipcRenderer.invoke('native:secret:get', key),
     set: (key, value) => ipcRenderer.invoke('native:secret:set', { key, value })
   },
+  preview: {
+    listSources: () => ipcRenderer.invoke('preview:listSources'),
+    selectSource: (sourceId) => ipcRenderer.invoke('preview:selectSource', sourceId)
+  },
   media: {
     pickFiles: () => ipcRenderer.invoke('media:pick'),
     exists: (filePath) => ipcRenderer.invoke('media:exists', filePath),
@@ -18,6 +22,8 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     connect: (config) => ipcRenderer.invoke('streamlabs:connect', config),
     status: () => ipcRenderer.invoke('streamlabs:status'),
     setScene: (sceneId) => ipcRenderer.invoke('streamlabs:scene', sceneId),
+    setStudioMode: (enabled) => ipcRenderer.invoke('streamlabs:studio', enabled),
+    takeTransition: () => ipcRenderer.invoke('streamlabs:take'),
     saveReplay: () => ipcRenderer.invoke('streamlabs:replay'),
     disconnect: () => ipcRenderer.invoke('streamlabs:disconnect'),
     forget: () => ipcRenderer.invoke('streamlabs:forget')
@@ -26,6 +32,13 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     startDeviceAuth: (clientId, scopes) => ipcRenderer.invoke('twitch:device:start', { clientId, scopes }),
     pollDeviceAuth: (clientId, deviceCode, scopes) => ipcRenderer.invoke('twitch:device:poll', { clientId, deviceCode, scopes }),
     status: (clientId) => ipcRenderer.invoke('twitch:status', { clientId }),
+    startChat: (clientId, userId) => ipcRenderer.invoke('twitch:chat:start', { clientId, userId }),
+    stopChat: () => ipcRenderer.invoke('twitch:chat:stop'),
+    onChatEvent: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('twitch:chat:event', handler);
+      return () => ipcRenderer.removeListener('twitch:chat:event', handler);
+    },
     disconnect: () => ipcRenderer.invoke('twitch:disconnect'),
     api: (request) => ipcRenderer.invoke('twitch:api', request)
   }
