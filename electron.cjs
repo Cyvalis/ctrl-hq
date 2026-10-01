@@ -2,6 +2,8 @@ const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog, desktopCapturer
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
+const http = require('http');
+const crypto = require('crypto');
 const SockJS = require('sockjs-client');
 
 let secureCache = null;
@@ -139,6 +141,192 @@ function clearTwitchSecrets() {
   delete store.twitchScopes;
   delete store.twitchExpiresAt;
   writeSecureStore(store);
+}
+
+const SPOTIFY_REDIRECT_URI = 'http://127.0.0.1:43821/callback';
+const SPOTIFY_AUTH_PORT = 43821;
+
+function getSpotifySecrets() {
+  const store = readSecureStore();
+  return {
+    accessToken: decrypt(store.spotifyAccessToken),
+    refreshToken: decrypt(store.spotifyRefreshToken),
+    scopes: Array.isArray(store.spotifyScopes) ? store.spotifyScopes : [],
+    expiresAt: Number(store.spotifyExpiresAt || 0)
+  };
+}
+
+function setSpotifySecrets(data) {
+  const store = readSecureStore();
+  store.spotifyAccessToken = encrypt(data.accessToken || '');
+  store.spotifyRefreshToken = encrypt(data.refreshToken || '');
+  store.spotifyScopes = Array.isArray(data.scopes) ? data.scopes : String(data.scopes || '').split(/\s+/).filter(Boolean);
+  store.spotifyExpiresAt = Number(data.expiresAt || 0);
+  writeSecureStore(store);
+}
+
+function clearSpotifySecrets() {
+  const store = readSecureStore();
+  delete store.spotifyAccessToken;
+  delete store.spotifyRefreshToken;
+  delete store.spotifyScopes;
+  delete store.spotifyExpiresAt;
+  writeSecureStore(store);
+}
+
+function base64Url(buffer) {
+  return Buffer.from(buffer).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+async function refreshSpotifyToken(clientId) {
+  const secrets = getSpotifySecrets();
+  if (!secrets.refreshToken) throw new Error('Spotify needs to be connected again.');
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: secrets.refreshToken,
+    client_id: String(clientId || '')
+  });
+  const result = await jsonFetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
+  });
+  if (!result.ok || !result.data.access_token) {
+    clearSpotifySecrets();
+    throw new Error(result.data?.error_description || result.data?.error || 'Spotify session expired. Connect Spotify again.');
+  }
+  setSpotifySecrets({
+    accessToken: result.data.access_token,
+    refreshToken: result.data.refresh_token || secrets.refreshToken,
+    scopes: result.data.scope ? String(result.data.scope).split(/\s+/).filter(Boolean) : secrets.scopes,
+    expiresAt: Date.now() + Math.max(60, Number(result.data.expires_in || 3600)) * 1000
+  });
+  return getSpotifySecrets();
+}
+
+async function validSpotifyToken(clientId) {
+  let secrets = getSpotifySecrets();
+  if (!secrets.accessToken) throw new Error('Spotify is not connected.');
+  if (secrets.expiresAt && Date.now() > secrets.expiresAt - 120000 && secrets.refreshToken) {
+    secrets = await refreshSpotifyToken(clientId);
+  }
+  return secrets;
+}
+
+async function spotifyApiRequest(clientId, endpoint, options = {}) {
+  if (!clientId) throw new Error('Spotify Client ID is missing.');
+  const run = async (token) => {
+    const url = new URL(`https://api.spotify.com/v1${endpoint}`);
+    for (const [key, value] of Object.entries(options.query || {})) {
+      if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));
+    }
+    const request = {
+      method: options.method || 'GET',
+      headers: { Authorization: `Bearer ${token}` }
+    };
+    if (options.body !== undefined) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = JSON.stringify(options.body);
+    }
+    return jsonFetch(url.toString(), request);
+  };
+  let secrets = await validSpotifyToken(clientId);
+  let result = await run(secrets.accessToken);
+  if (result.status === 401 && secrets.refreshToken) {
+    secrets = await refreshSpotifyToken(clientId);
+    result = await run(secrets.accessToken);
+  }
+  if (!result.ok) {
+    const message = result.data?.error?.message || result.data?.error_description || result.data?.error || `Spotify returned ${result.status}`;
+    throw new Error(typeof message === 'string' ? message : `Spotify returned ${result.status}`);
+  }
+  return { status: result.status, data: result.data || {} };
+}
+
+async function startSpotifyAuth(clientId, scopes = []) {
+  clientId = String(clientId || '').trim();
+  if (!clientId) throw new Error('Enter your Spotify Client ID first.');
+  const scopeList = Array.isArray(scopes) ? scopes : String(scopes || '').split(/\s+/).filter(Boolean);
+  const verifier = base64Url(crypto.randomBytes(64));
+  const challenge = base64Url(crypto.createHash('sha256').update(verifier).digest());
+  const state = base64Url(crypto.randomBytes(24));
+  const authorize = new URL('https://accounts.spotify.com/authorize');
+  authorize.searchParams.set('client_id', clientId);
+  authorize.searchParams.set('response_type', 'code');
+  authorize.searchParams.set('redirect_uri', SPOTIFY_REDIRECT_URI);
+  authorize.searchParams.set('code_challenge_method', 'S256');
+  authorize.searchParams.set('code_challenge', challenge);
+  authorize.searchParams.set('state', state);
+  if (scopeList.length) authorize.searchParams.set('scope', scopeList.join(' '));
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try { server.close(); } catch {}
+      if (error) reject(error); else resolve(value);
+    };
+    const server = http.createServer(async (req, res) => {
+      try {
+        const url = new URL(req.url || '/', `http://127.0.0.1:${SPOTIFY_AUTH_PORT}`);
+        if (url.pathname !== '/callback') {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not found');
+          return;
+        }
+        const error = url.searchParams.get('error');
+        const returnedState = url.searchParams.get('state');
+        const code = url.searchParams.get('code');
+        if (returnedState !== state) throw new Error('Spotify authorization state did not match. Please try again.');
+        if (error) throw new Error(`Spotify authorization was not completed: ${error}`);
+        if (!code) throw new Error('Spotify did not return an authorization code.');
+        const body = new URLSearchParams({
+          client_id: clientId,
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: SPOTIFY_REDIRECT_URI,
+          code_verifier: verifier
+        });
+        const tokenResult = await jsonFetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body
+        });
+        if (!tokenResult.ok || !tokenResult.data.access_token) {
+          throw new Error(tokenResult.data?.error_description || tokenResult.data?.error || 'Spotify token exchange failed.');
+        }
+        setSpotifySecrets({
+          accessToken: tokenResult.data.access_token,
+          refreshToken: tokenResult.data.refresh_token || '',
+          scopes: tokenResult.data.scope ? String(tokenResult.data.scope).split(/\s+/).filter(Boolean) : scopeList,
+          expiresAt: Date.now() + Math.max(60, Number(tokenResult.data.expires_in || 3600)) * 1000
+        });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<!doctype html><meta charset="utf-8"><title>CTRL HQ · Spotify connected</title><body style="background:#171025;color:#f6eefb;font:16px Segoe UI,sans-serif;padding:40px"><h2>Spotify connected to CTRL HQ.</h2><p>You can close this browser tab and return to CTRL HQ.</p></body>');
+        appendLog('info', 'Spotify authorization completed');
+        finish(null, { connected: true, scopes: getSpotifySecrets().scopes, redirectUri: SPOTIFY_REDIRECT_URI });
+      } catch (error) {
+        try {
+          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(`<h2>Spotify connection failed.</h2><p>${String(error.message || error)}</p>`);
+        } catch {}
+        appendLog('warn', 'Spotify authorization failed', { message: error.message });
+        finish(error);
+      }
+    });
+    server.on('error', (error) => {
+      if (error.code === 'EADDRINUSE') finish(new Error(`Spotify sign-in port ${SPOTIFY_AUTH_PORT} is already in use. Close the other sign-in window or app and try again.`));
+      else finish(error);
+    });
+    server.listen(SPOTIFY_AUTH_PORT, '127.0.0.1', async () => {
+      try { await shell.openExternal(authorize.toString()); }
+      catch (error) { finish(error); }
+    });
+    timer = setTimeout(() => finish(new Error('Spotify sign-in timed out. Try Connect Spotify again.')), 5 * 60 * 1000);
+  });
 }
 
 
@@ -775,6 +963,55 @@ app.whenReady().then(() => {
     }
     if (!result.ok) throw new Error(result.data?.message || `Twitch returned ${result.status}`);
     return result.data;
+  });
+
+  ipcMain.handle('spotify:auth:start', async (_event, { clientId, scopes }) => {
+    return startSpotifyAuth(clientId, scopes);
+  });
+
+  ipcMain.handle('spotify:status', async (_event, { clientId }) => {
+    try {
+      const playback = await spotifyApiRequest(clientId, '/me/player');
+      const devices = await spotifyApiRequest(clientId, '/me/player/devices');
+      const secrets = getSpotifySecrets();
+      return {
+        connected: true,
+        scopes: secrets.scopes,
+        playback: playback.status === 204 ? null : playback.data,
+        devices: Array.isArray(devices.data?.devices) ? devices.data.devices : []
+      };
+    } catch (error) {
+      return { connected: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('spotify:disconnect', () => {
+    clearSpotifySecrets();
+    appendLog('info', 'Spotify disconnected');
+    return true;
+  });
+
+  ipcMain.handle('spotify:control', async (_event, request = {}) => {
+    const clientId = String(request.clientId || '');
+    const action = String(request.action || '');
+    const deviceId = String(request.deviceId || '');
+    const deviceQuery = deviceId ? { device_id: deviceId } : {};
+    if (action === 'play') return spotifyApiRequest(clientId, '/me/player/play', { method: 'PUT', query: deviceQuery });
+    if (action === 'pause') return spotifyApiRequest(clientId, '/me/player/pause', { method: 'PUT', query: deviceQuery });
+    if (action === 'next') return spotifyApiRequest(clientId, '/me/player/next', { method: 'POST', query: deviceQuery });
+    if (action === 'previous') return spotifyApiRequest(clientId, '/me/player/previous', { method: 'POST', query: deviceQuery });
+    if (action === 'seek') return spotifyApiRequest(clientId, '/me/player/seek', { method: 'PUT', query: { ...deviceQuery, position_ms: Math.max(0, Number(request.positionMs || 0)) } });
+    if (action === 'volume') return spotifyApiRequest(clientId, '/me/player/volume', { method: 'PUT', query: { ...deviceQuery, volume_percent: Math.max(0, Math.min(100, Number(request.volume || 0))) } });
+    if (action === 'shuffle') return spotifyApiRequest(clientId, '/me/player/shuffle', { method: 'PUT', query: { ...deviceQuery, state: request.state ? 'true' : 'false' } });
+    if (action === 'repeat') {
+      const mode = ['off','track','context'].includes(String(request.mode)) ? String(request.mode) : 'off';
+      return spotifyApiRequest(clientId, '/me/player/repeat', { method: 'PUT', query: { ...deviceQuery, state: mode } });
+    }
+    if (action === 'transfer') {
+      if (!deviceId) throw new Error('Choose a Spotify device first.');
+      return spotifyApiRequest(clientId, '/me/player', { method: 'PUT', body: { device_ids: [deviceId], play: !!request.play } });
+    }
+    throw new Error('Unsupported Spotify playback action.');
   });
 
   ipcMain.handle('streamlabs:connect', async (_event, { host, port, token }) => {

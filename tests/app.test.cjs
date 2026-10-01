@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.5.4');
+  assert.equal(pkg.version, '0.6.0');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 5.4);
+  assert.equal(migrated.version, 6.0);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.5.4');
+  assert.equal(payload.appVersion, '0.6.0');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -172,7 +172,7 @@ test('appearance preferences migrate and expose all Cave95 controls', () => {
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 5.4);
+  assert.equal(data.version, 6.0);
   assert.deepEqual(data.appearance, { theme:'bearcave', scale:1.2 });
   assert.match(html, /Cave95/);
   assert.match(html, /Fatal Desktop/);
@@ -269,10 +269,56 @@ test('system health and UI navigation state are part of the migrated workspace',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 5.4);
+  assert.equal(data.version, 6.0);
   assert.equal(data.ui.lastView, 'settings');
   assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
   assert.match(html, /System status/);
   assert.match(html, /Run health check/);
 });
 
+
+
+test('Spotify desktop authentication uses PKCE and a loopback redirect without a client secret', () => {
+  assert.match(electron, /SPOTIFY_REDIRECT_URI = 'http:\/\/127\.0\.0\.1:43821\/callback'/);
+  assert.match(electron, /code_challenge_method/);
+  assert.match(electron, /code_verifier/);
+  assert.match(electron, /grant_type: 'authorization_code'/);
+  assert.equal(/spotify[^\n]{0,120}client_secret/i.test(electron), false);
+  assert.match(preload, /spotify:/);
+  assert.match(preload, /spotify:auth:start/);
+});
+
+test('Spotify playback bridge exposes the intended remote controls only', () => {
+  for (const action of ['play','pause','next','previous','seek','volume','shuffle','repeat','transfer']) {
+    assert.match(electron, new RegExp(`action === '${action}'`));
+  }
+  assert.match(html, /user-read-playback-state/);
+  assert.match(html, /user-modify-playback-state/);
+  assert.match(html, /id="spotifyMini"/);
+  assert.match(html, /id="smSpotify"/);
+  assert.match(html, /function spotifyControl\(/);
+});
+
+test('Spotify settings migrate into v0.6 without placing OAuth tokens in workspace state', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`JSON.stringify(migrate({
+    version:5.4,
+    integrations:{spotify:{status:'connected',clientId:'spotify-client',deviceId:'device-1'}},
+    items:[],streams:[],assets:[]
+  }))`, ctx);
+  const data = JSON.parse(raw);
+  assert.equal(data.version, 6.0);
+  assert.equal(data.integrations.spotify.clientId, 'spotify-client');
+  assert.equal(data.integrations.spotify.deviceId, 'device-1');
+  assert.equal(data.integrations.spotify.accessToken, undefined);
+  assert.equal(data.integrations.spotify.refreshToken, undefined);
+  assert.match(html, /ctrl-hq-state-v6/);
+  assert.match(html, /OLD5='ctrl-hq-state-v5'/);
+});
+
+test('Spotify UI makes the non-broadcast policy explicit', () => {
+  assert.match(html, /private remote for your own listening/i);
+  assert.match(html, /does not capture, rebroadcast or synchronise Spotify audio/i);
+  assert.match(html, /Spotify remote/);
+  assert.match(html, /Spotify Connect device/);
+});

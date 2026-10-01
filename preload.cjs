@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     disconnect: () => ipcRenderer.invoke('streamlabs:disconnect'),
     forget: () => ipcRenderer.invoke('streamlabs:forget')
   },
+  spotify: {
+    connect: (clientId, scopes) => ipcRenderer.invoke('spotify:auth:start', { clientId, scopes }),
+    status: (clientId) => ipcRenderer.invoke('spotify:status', { clientId }),
+    control: (request) => ipcRenderer.invoke('spotify:control', request),
+    disconnect: () => ipcRenderer.invoke('spotify:disconnect')
+  },
   twitch: {
     startDeviceAuth: (clientId, scopes) => ipcRenderer.invoke('twitch:device:start', { clientId, scopes }),
     pollDeviceAuth: (clientId, deviceCode, scopes) => ipcRenderer.invoke('twitch:device:poll', { clientId, deviceCode, scopes }),
