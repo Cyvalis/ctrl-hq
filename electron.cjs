@@ -464,9 +464,9 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1500,
     height: 940,
-    minWidth: 1120,
+    minWidth: 760,
     minHeight: 720,
-    backgroundColor: '#080a0e',
+    backgroundColor: '#171025',
     title: 'CTRL HQ',
     autoHideMenuBar: true,
     webPreferences: {

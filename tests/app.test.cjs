@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.5.2');
+  assert.equal(pkg.version, '0.5.3');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 5.2);
+  assert.equal(migrated.version, 5.3);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.5.2');
+  assert.equal(payload.appVersion, '0.5.3');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -163,6 +163,30 @@ test('one media file can be linked to multiple content projects', () => {
   assert.deepEqual(data.b.assetIds, ['vod']);
 });
 
+
+test('appearance preferences migrate and expose all Cave95 controls', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`JSON.stringify(migrate({
+    version:5.2,
+    appearance:{theme:'bearcave',scale:1.2},
+    items:[],streams:[],assets:[]
+  }))`, ctx);
+  const data = JSON.parse(raw);
+  assert.equal(data.version, 5.3);
+  assert.deepEqual(data.appearance, { theme:'bearcave', scale:1.2 });
+  assert.match(html, /Cave95/);
+  assert.match(html, /Fatal Desktop/);
+  assert.match(html, /Bear Cave/);
+  assert.match(html, /setUIScale/);
+  assert.match(html, /--fs-body/);
+});
+
+test('compact-window layout can collapse navigation without hiding the workspace', () => {
+  assert.match(html, /@media\(max-width:1180px\)/);
+  assert.match(html, /grid-template-columns:82px minmax\(0,1fr\)/);
+  assert.match(html, /body\{min-width:720px\}/);
+});
+
 test('desktop media references never delete the original source file', () => {
   assert.equal(/fs\.(unlink|rm|rmSync|unlinkSync)\s*\(/.test(electron), false);
   assert.match(html, /The original file will not be deleted/);
@@ -186,6 +210,7 @@ test('Stream Mode cockpit includes native preview and studio transition controls
   assert.match(electron, /streamlabs:take/);
   assert.match(preload, /setStudioMode/);
   assert.match(preload, /takeTransition/);
+  assert.match(electron, /minWidth: 760/);
 });
 
 test('Twitch dashboard and chat permissions are explicit and wired through the native bridge', () => {
