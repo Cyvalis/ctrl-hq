@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog, desktopCapturer, session } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog, desktopCapturer, session, screen } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -7,6 +7,72 @@ const SockJS = require('sockjs-client');
 let secureCache = null;
 let mainWindow = null;
 let selectedCaptureSourceId = '';
+let appQuitting = false;
+
+function logFile() {
+  return path.join(app.getPath('userData'), 'logs', 'ctrl-hq.log');
+}
+
+function windowStateFile() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+function appendLog(level, message, meta) {
+  try {
+    const dir = path.dirname(logFile());
+    fs.mkdirSync(dir, { recursive: true });
+    let extra = '';
+    if (meta !== undefined) {
+      try { extra = ` ${JSON.stringify(meta)}`; } catch { extra = ` ${String(meta)}`; }
+    }
+    const line = `[${new Date().toISOString()}] [${String(level || 'info').toUpperCase()}] ${String(message || '')}${extra}\n`;
+    fs.appendFileSync(logFile(), line, 'utf8');
+    const stat = fs.statSync(logFile());
+    if (stat.size > 2 * 1024 * 1024) {
+      const data = fs.readFileSync(logFile(), 'utf8');
+      fs.writeFileSync(logFile(), data.slice(-1024 * 1024), 'utf8');
+    }
+  } catch {}
+}
+
+function readWindowState() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(windowStateFile(), 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch { return null; }
+}
+
+function usableWindowState(saved) {
+  if (!saved || !Number.isFinite(saved.width) || !Number.isFinite(saved.height)) return null;
+  try {
+    const displays = screen.getAllDisplays();
+    const test = { x: Number(saved.x), y: Number(saved.y), width: Number(saved.width), height: Number(saved.height) };
+    const visible = displays.some(({ workArea }) => {
+      const xOverlap = Math.max(0, Math.min(test.x + test.width, workArea.x + workArea.width) - Math.max(test.x, workArea.x));
+      const yOverlap = Math.max(0, Math.min(test.y + test.height, workArea.y + workArea.height) - Math.max(test.y, workArea.y));
+      return xOverlap >= 100 && yOverlap >= 80;
+    });
+    return visible ? saved : { width: saved.width, height: saved.height, maximized: saved.maximized };
+  } catch { return saved; }
+}
+
+function writeWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const bounds = win.getNormalBounds();
+    const state = { ...bounds, maximized: win.isMaximized() };
+    fs.mkdirSync(path.dirname(windowStateFile()), { recursive: true });
+    fs.writeFileSync(windowStateFile(), JSON.stringify(state, null, 2), 'utf8');
+  } catch {}
+}
+
+process.on('uncaughtException', (error) => {
+  appendLog('fatal', 'Uncaught main-process exception', { message: error?.message, stack: error?.stack });
+});
+process.on('unhandledRejection', (reason) => {
+  appendLog('error', 'Unhandled main-process rejection', { reason: reason?.stack || reason?.message || String(reason) });
+});
 
 
 function secureFile() {
@@ -461,11 +527,13 @@ async function validTwitchToken(clientId) {
 }
 
 function createWindow() {
+  const saved = usableWindowState(readWindowState());
   const win = new BrowserWindow({
-    width: 1500,
-    height: 940,
+    width: saved?.width || 1500,
+    height: saved?.height || 940,
+    ...(Number.isFinite(saved?.x) && Number.isFinite(saved?.y) ? { x: saved.x, y: saved.y } : {}),
     minWidth: 760,
-    minHeight: 720,
+    minHeight: 620,
     backgroundColor: '#171025',
     title: 'CTRL HQ',
     autoHideMenuBar: true,
@@ -478,7 +546,12 @@ function createWindow() {
   });
 
   mainWindow = win;
+  if (saved?.maximized) win.maximize();
+  win.on('close', () => writeWindowState(win));
   win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  win.webContents.on('render-process-gone', (_event, details) => appendLog('error', 'Renderer process exited unexpectedly', details));
+  win.webContents.on('did-fail-load', (_event, code, description, url) => appendLog('error', 'Renderer failed to load', { code, description, url }));
+  appendLog('info', `CTRL HQ ${app.getVersion()} window created`);
   win.loadFile(path.join(__dirname, 'CTRL-HQ-Preview.html'));
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -502,8 +575,24 @@ app.whenReady().then(() => {
   ipcMain.handle('native:info', () => ({
     platform: process.platform,
     version: app.getVersion(),
-    secureStorage: safeStorage.isEncryptionAvailable()
+    secureStorage: safeStorage.isEncryptionAvailable(),
+    logPath: logFile()
   }));
+
+  ipcMain.handle('native:log', (_event, payload = {}) => {
+    appendLog(payload.level || 'info', payload.message || '', payload.meta);
+    return true;
+  });
+
+  ipcMain.handle('native:openLogs', async () => {
+    appendLog('info', 'Diagnostics folder opened');
+    const dir = path.dirname(logFile());
+    fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(logFile())) fs.writeFileSync(logFile(), '', 'utf8');
+    const error = await shell.openPath(dir);
+    if (error) throw new Error(error);
+    return true;
+  });
 
   ipcMain.handle('native:openExternal', async (_event, url) => {
     if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('Only web links can be opened.');
@@ -555,6 +644,24 @@ app.whenReady().then(() => {
       } catch {}
     }
     return rows;
+  });
+
+  ipcMain.handle('media:relink', async (_event, currentPath) => {
+    const result = await dialog.showOpenDialog({
+      title: 'Locate moved media file',
+      defaultPath: currentPath && path.dirname(String(currentPath)),
+      properties: ['openFile'],
+      filters: [
+        { name: 'Media', extensions: ['mp4','mov','mkv','webm','avi','m4v','png','jpg','jpeg','gif','webp','bmp','mp3','wav','flac','m4a','aac','ogg'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const filePath = result.filePaths[0];
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) return null;
+    appendLog('info', 'Media reference relinked', { from: currentPath || '', to: filePath });
+    return { path: filePath, name: path.basename(filePath), size: stat.size };
   });
 
   ipcMain.handle('media:exists', (_event, filePath) => {
@@ -703,7 +810,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => { streamlabs.close(); twitchChat.stop(); });
+app.on('before-quit', () => { appQuitting = true; appendLog('info', 'CTRL HQ shutting down normally'); streamlabs.close(); twitchChat.stop(); });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

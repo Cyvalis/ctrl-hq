@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.5.3');
+  assert.equal(pkg.version, '0.5.4');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 5.3);
+  assert.equal(migrated.version, 5.4);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.5.3');
+  assert.equal(payload.appVersion, '0.5.4');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -172,7 +172,7 @@ test('appearance preferences migrate and expose all Cave95 controls', () => {
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 5.3);
+  assert.equal(data.version, 5.4);
   assert.deepEqual(data.appearance, { theme:'bearcave', scale:1.2 });
   assert.match(html, /Cave95/);
   assert.match(html, /Fatal Desktop/);
@@ -223,3 +223,56 @@ test('Twitch dashboard and chat permissions are explicit and wired through the n
   assert.match(electron, /eventsub\/subscriptions/);
   assert.match(preload, /onChatEvent/);
 });
+
+test('reliability pass includes interrupted-session recovery choices', () => {
+  assert.match(html, /id="recoveryModal"/);
+  assert.match(html, /function promptSessionRecovery\(/);
+  assert.match(html, /function resumeRecoveredSession\(/);
+  assert.match(html, /function finishRecoveredSession\(/);
+  assert.match(html, /function discardRecoveredSession\(/);
+  assert.match(html, /RUN_KEY='ctrl-hq-runtime-active-v1'/);
+});
+
+test('desktop diagnostics and window geometry persist through the native bridge', () => {
+  assert.match(electron, /ctrl-hq\.log/);
+  assert.match(electron, /window-state\.json/);
+  assert.match(electron, /getNormalBounds/);
+  assert.match(electron, /render-process-gone/);
+  assert.match(electron, /native:openLogs/);
+  assert.match(preload, /diagnostics:/);
+  assert.match(preload, /openLogs/);
+});
+
+test('missing path media can be relinked without replacing content relationships', () => {
+  assert.match(electron, /media:relink/);
+  assert.match(preload, /relink:/);
+  assert.match(html, /Locate file…/);
+  assert.match(html, /function relinkPreviewAsset\(/);
+  assert.equal(/fs\.(unlink|rm|rmSync|unlinkSync)\s*\(/.test(electron), false);
+});
+
+test('backup restore creates an undo snapshot before replacing workspace state', () => {
+  assert.match(html, /PRE_RESTORE_KEY='ctrl-hq-pre-restore-v1'/);
+  assert.match(html, /automatic undo snapshot/i);
+  assert.match(html, /function undoLastRestore\(/);
+  assert.match(html, /lastRestoreAt/);
+  assert.match(html, /lastBackupAt/);
+});
+
+test('system health and UI navigation state are part of the migrated workspace', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`JSON.stringify(migrate({
+    version:5.3,
+    appearance:{theme:'cave95',scale:1.1},
+    ui:{lastView:'settings'},
+    reliability:{lastBackupAt:'2026-10-01T10:00:00.000Z'},
+    items:[],streams:[],assets:[]
+  }))`, ctx);
+  const data = JSON.parse(raw);
+  assert.equal(data.version, 5.4);
+  assert.equal(data.ui.lastView, 'settings');
+  assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
+  assert.match(html, /System status/);
+  assert.match(html, /Run health check/);
+});
+

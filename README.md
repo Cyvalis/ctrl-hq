@@ -1,94 +1,115 @@
-# CTRL HQ v0.5.3 — Cave95 UX / Visual Identity Pass
+# CTRL HQ v0.5.4 — Reliability / Recovery Pass
 
-CTRL HQ is a personal Windows creator control centre for stream planning, live Stream Mode, Twitch/Streamlabs control, clip review, content production, media linking, scheduling and creator analytics.
+CTRL HQ is a personal Windows creator control centre for stream planning, live Control Room/Stream Mode, Twitch and Streamlabs/OBS control, post-stream clip review, content production, media linking, scheduling and creator analytics.
 
-v0.5.3 deliberately keeps the v0.5.2 feature set intact. The work in this release is UI identity, readability and responsive desktop behaviour.
+v0.5.4 deliberately adds no new product area. It hardens the v0.5.3 Cave95 build so failures are visible, recoverable and easier to diagnose.
 
 ## What changed
 
-### Cave95 visual identity
-The default interface now combines the channel's vaporwave/Win95 direction with the warmer Mathan bear-cave theme:
+### Session recovery
+If CTRL HQ opens while a tracked stream is still marked Live, it now offers a recovery screen with three choices:
 
-- square, beveled Win95-inspired window chrome instead of generic rounded SaaS cards
-- purple/pink/cyan vaporwave title bars and status lighting
-- warmer cave/amber accents
-- subtle CRT scanline treatment
-- custom Mathan/Cave95 branding in the navigation shell
-- more deliberate status LEDs, inset inputs and broadcast-console styling
-- Stream Mode now looks like a broadcast cockpit rather than a generic dashboard
+- **Resume session** — reopen the active Stream Mode session with its original timer and captured moments.
+- **Finish & keep** — close the session cleanly and keep it in History.
+- **Discard active session** — return the stream to Planned while preserving captured moments.
 
-### Three built-in themes
-Go to **Settings → Appearance** and choose:
+CTRL HQ also keeps a lightweight runtime marker so it can identify when the previous renderer did not record a clean shutdown.
 
-- **Cave95** — hybrid vaporwave Win95 + warm cave glow; the default
-- **Fatal Desktop** — colder neon purple/cyan/hot-pink workstation
-- **Bear Cave** — warmer timber/amber/moss palette with retro chrome
+### System Status
+Settings now contains a **System Status** panel covering:
 
-The theme is stored with the CTRL HQ workspace and survives upgrades/backups.
+- Twitch connection state
+- Streamlabs Desktop / OBS state
+- Media Library missing-file count
+- workspace save and backup timestamps
+- installed CTRL HQ version
 
-### UI scaling
-Settings now includes persistent UI scale choices:
+Use **Run health check** before a stream to rescan linked media and refresh local health information.
 
-- 90%
-- 100%
-- 110% (new default)
-- 120%
-- 130%
+### Diagnostics logging
+The installed desktop build now writes a rotating local diagnostic log under the CTRL HQ application-data folder.
 
-Small labels, form controls, navigation, chat and production metadata now use a responsive type scale with higher minimum sizes.
+The log records app startup/shutdown, renderer crashes, connection failures, media relinks, backup/restore events and other useful reliability signals. It does not intentionally log Twitch/Streamlabs tokens, OBS passwords or YouTube API keys.
 
-### Compact window support
-The installed Windows app can now shrink to **760 px wide** instead of 1120 px.
+Open **Settings → System Status → Open logs** to open the diagnostics folder.
 
-At narrower sizes CTRL HQ automatically:
+### Connection recovery feedback
+Temporary integration failures now surface as small Cave95 system notices rather than disappearing silently.
 
-- collapses the sidebar into an icon rail
-- keeps quick capture accessible
-- reduces page gutters
-- rearranges dashboard grids
-- stacks Stream Mode when required
-- preserves horizontal scrolling for the production board rather than crushing cards
+Examples include:
 
-### Stream Mode readability
-The v0.5.2 Control Room features are unchanged, but the UI has been reskinned and reprioritised:
+- Streamlabs connection lost / reconnected
+- OBS WebSocket disconnected / reconnected
+- Twitch session requiring attention
+- Twitch chat connection errors
 
-- larger live timer and status treatment
-- stronger VIDEO PREVIEW / STUDIO CONTROL / TWITCH DASHBOARD hierarchy
-- CRT-style program/preview frame
-- clearer Twitch chat typography
-- more obvious Studio TAKE control
-- distinct colour language for preview, Twitch, capture actions and session status
+Existing auto-connect behaviour remains in place.
+
+### Missing media relinking
+Path-based media references can now be repaired without removing/reimporting the library item.
+
+If a recording or image has moved:
+
+1. Open the media item.
+2. Press **Locate file…**.
+3. Select its new location.
+
+The existing content links remain attached to the same CTRL HQ media item. CTRL HQ never deletes the original source file.
+
+### Safer backup restore
+Before a workspace import replaces the current state, CTRL HQ automatically stores an **undo snapshot** of the current workspace.
+
+After a restore, Settings exposes **Undo last restore** until that snapshot is used.
+
+Backups remain credential-sanitised and do not contain large media files.
+
+### Persistent desktop window state
+The Windows build now remembers its normal window size, position and maximised state between launches. If the saved window position is no longer visible after changing monitors, CTRL HQ falls back to a visible position instead of reopening off-screen.
+
+The last selected CTRL HQ section is also remembered.
+
+### Keyboard / accessibility tightening
+- visible keyboard focus states across controls
+- `Ctrl + K` — Quick Capture
+- `Ctrl + Shift + C` — Clip This while Stream Mode is open
+- `Ctrl + Shift + M` — Mark Moment while Stream Mode is open
+
+### Large-workspace rendering
+Heavy card/media lists now use Chromium content-visibility containment so off-screen cards cost less to render in larger workspaces.
 
 ## Existing functionality retained
 
-v0.5.3 still includes:
+v0.5.4 keeps the v0.5.3 Cave95 interface and existing feature set:
 
-- Twitch Device Authorization and live/offline status
+- Cave95 / Fatal Desktop / Bear Cave themes
+- adjustable UI scale
+- compact-window navigation
+- Twitch Device Authorization
+- Twitch live/offline state
 - Twitch title/category management
-- Twitch EventSub live chat + sending messages
-- real Twitch clip and marker requests
-- Streamlabs Desktop remote control
-- OBS Studio support
+- Twitch EventSub chat + sending messages
+- Twitch clips and markers
+- Streamlabs Desktop Remote Control
+- OBS Studio WebSocket support
 - offline Control Room
 - native local video preview
-- Studio Mode scene preview / TAKE transitions
+- Streamlabs/OBS Studio Mode preview + TAKE controls
 - replay saving
-- stream planning and post-stream reviews
+- stream planning / reviews
 - Clip Workspace
 - content pipeline
-- local/path-based Media Library
+- Media Library
 - Calendar
 - Insights
-- workspace backup/restore
-- secure desktop storage for credentials
+- secure desktop credential storage
 
-## Upgrading from v0.5.2
+## Upgrading from v0.5.3
 
-Do not uninstall CTRL HQ.
+Do **not** uninstall CTRL HQ.
 
-Replace the repository files with the contents of this release, commit to `main`, and let the existing GitHub Actions workflow create the Windows installer. Run the new installer over the current CTRL HQ installation.
+Replace the repository files with the contents of this release, commit them to `main`, and let the existing GitHub Actions workflow build the Windows installer. Run the v0.5.4 installer over the existing installation.
 
-Your existing workspace, Twitch login, Streamlabs configuration and linked media remain in place. Existing workspaces migrate automatically to schema 5.3 and receive Cave95 at 110% scale unless they already contain appearance preferences.
+Your current workspace, appearance settings, Twitch login, Streamlabs token, OBS password, YouTube API key and path-based media references remain in place.
 
 ## Build locally
 
@@ -106,27 +127,46 @@ BUILD-WINDOWS.bat
 
 The installer is written to `dist/`.
 
+The direct Electron, electron-builder and SockJS versions remain pinned. A new `package-lock.json` was not fabricated for this release because dependency resolution in the artifact environment timed out; GitHub Actions remains the authoritative clean dependency/build environment.
+
 ## Automated checks
 
-v0.5.3 has **15 regression tests**. In addition to the existing migration, privacy, media, streaming and integration checks, the suite now verifies:
+v0.5.4 currently passes **20 regression tests**. GitHub Actions runs them before it is allowed to package the Windows installer.
 
-- appearance migration
-- theme controls
-- UI scale controls
-- responsive compact-navigation rules
-- the lowered Electron minimum window width
+The suite covers:
 
-GitHub Actions runs the test suite before packaging the Windows installer.
+- JavaScript syntax
+- removal of prototype prompt dialogs
+- pinned direct dependency versions
+- old-workspace migration
+- local/BST calendar handling
+- credential-free backups
+- duplicate live-session prevention
+- secure/native media bridges
+- many-to-many media links
+- theme/UI-scale migration
+- compact-window behaviour
+- source-file deletion protection
+- offline Control Room
+- Stream Mode preview/Studio controls
+- Twitch dashboard/chat bridge
+- interrupted-session recovery
+- diagnostics/window persistence
+- moved-media relinking
+- pre-restore undo snapshots
+- System Status + UI navigation migration
 
-## Recommended QA
+## Recommended real-PC QA
 
-After installing v0.5.3:
+Before starting v0.6 feature work, test these on the installed Windows build:
 
-1. Open Settings and switch between all three themes.
-2. Try 90%, 110%, 120% and 130% UI scale.
-3. Resize the application from fullscreen down to a narrow window and verify the sidebar collapses cleanly.
-4. Open Content, Library, Streams, Clip Workspace and Settings at both large and compact sizes.
-5. Open offline Control Room and test preview, Studio Mode, scene switching and Twitch chat.
-6. Go live once and verify the visual overhaul did not affect Twitch/Streamlabs behaviour.
+1. Start a tracked session, close CTRL HQ, reopen it and exercise all recovery choices.
+2. Restart Streamlabs Desktop during Control Room and confirm CTRL HQ reports the loss and reconnects.
+3. If using OBS, restart OBS and test the same behaviour.
+4. Move or rename a referenced recording, run System Status, then use **Locate file…**.
+5. Export a backup, make a visible workspace change, restore the backup, then use **Undo last restore**.
+6. Resize/move/maximise CTRL HQ, restart it, and verify the window returns sensibly.
+7. Open **System Status → Open logs** and verify the diagnostics file exists.
+8. Run a normal stream and confirm Twitch chat, clips, markers, replay saving and Studio transitions still behave normally.
 
-The next release should remain a QA/fix pass if any awkwardness appears in real use rather than immediately adding another large feature.
+If those pass, the v0.5 foundation is ready for new feature development.

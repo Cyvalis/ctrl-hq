@@ -4,6 +4,10 @@ contextBridge.exposeInMainWorld('ctrlhq', {
   native: true,
   info: () => ipcRenderer.invoke('native:info'),
   openExternal: (url) => ipcRenderer.invoke('native:openExternal', url),
+  diagnostics: {
+    log: (level, message, meta) => ipcRenderer.invoke('native:log', { level, message, meta }),
+    openLogs: () => ipcRenderer.invoke('native:openLogs')
+  },
   secrets: {
     get: (key) => ipcRenderer.invoke('native:secret:get', key),
     set: (key, value) => ipcRenderer.invoke('native:secret:set', { key, value })
@@ -14,6 +18,7 @@ contextBridge.exposeInMainWorld('ctrlhq', {
   },
   media: {
     pickFiles: () => ipcRenderer.invoke('media:pick'),
+    relink: (filePath) => ipcRenderer.invoke('media:relink', filePath),
     exists: (filePath) => ipcRenderer.invoke('media:exists', filePath),
     fileUrl: (filePath) => ipcRenderer.invoke('media:fileUrl', filePath),
     reveal: (filePath) => ipcRenderer.invoke('media:reveal', filePath)
