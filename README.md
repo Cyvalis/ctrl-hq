@@ -1,157 +1,135 @@
-# CTRL HQ v0.6.2 — Control Room Expansion
+# CTRL HQ v0.6.3 — Studio UI Simplification
 
-CTRL HQ is a personal Windows creator control centre for stream planning, live Control Room/Stream Mode, Twitch and Streamlabs/OBS control, Spotify playback control, post-stream clip review, content production, media linking, scheduling and creator analytics.
+CTRL HQ is a personal Windows creator workspace for stream planning, live Twitch/Streamlabs control, Spotify playback control, post-stream clip review, media linking, content production, scheduling and creator analytics.
 
-v0.6.2 is focused on the live-stream cockpit after real-world use of v0.6.0. It adds the controls that were still forcing you to leave CTRL HQ during a stream.
-
-## v0.6.2 corrective fixes
-
-- Streamlabs Sources now shows only source items from the **current active scene**. Global sources from other scenes are no longer displayed.
-- Scene-item visibility calls now carry the exact `sceneItemId`, so repeated instances of one source use the correct visibility state.
-- Twitch chat now labels your own broadcaster messages as `YOU`. Twitch does not allow the broadcaster's own message to be deleted and you cannot timeout/ban yourself, so per-message moderation controls intentionally appear only on other users.
-- The channel-wide moderation toolbar is labelled **MODS** and remains visible independently of per-message controls.
-
+v0.6.3 is deliberately a **UX release**, not a feature expansion. Everything added through v0.6.2 remains available, but the interface has been reorganised so the most important information stays visible and secondary controls appear only when needed.
 
 ## What changed
 
-### Streamlabs source controls
-Control Room now has a **Streamlabs Sources** panel for the active scene.
+### Studio is the new default appearance
 
-It can:
+The default interface is now **Studio**: a calmer neutral dark workspace with restrained mauve/blue channel accents.
 
-- list active Streamlabs sources
-- show / hide scene sources
-- inspect editable source properties
-- update supported source properties directly in CTRL HQ
-- open the native Streamlabs properties window as a fallback
+It removes most of the heavy Win95 bevels, neon framing and CRT treatment from the everyday interface while keeping enough personality that CTRL HQ does not feel like a generic dashboard template.
 
-CTRL HQ reads the source-property metadata Streamlabs exposes instead of hard-coding one editor for every source type. This means common source properties such as Text source content and Game Capture options can be surfaced when Streamlabs exposes them through the local API.
+Existing appearance options remain available in **Settings → Appearance**:
 
-### Program Preview
-The video area is now explicitly a **Program Preview**.
+- **Studio** — calm default workspace
+- **Cave95** — vaporwave / Win95 treatment
+- **Fatal Desktop** — stronger neon workstation
+- **Bear Cave** — warmer cave-inspired treatment
 
-Use **Auto Program** after opening a Streamlabs/OBS projector/program-output window. CTRL HQ prioritises projector and Streamlabs/OBS windows instead of blindly selecting another desktop window.
+A workspace that was still using the old default Cave95 theme migrates to Studio once when v0.6.3 loads. Explicit Fatal Desktop or Bear Cave choices are preserved. You can switch back to Cave95 at any time.
 
-This is a local preview of the output leaving Streamlabs/OBS, so it avoids the broadcast delay of watching the Twitch player.
+### Navigation is simpler
 
-### Twitch moderation
-Live chat now has moderation controls.
+The sidebar is now grouped around the actual workflow:
 
-From a user's message you can:
+**Create**
+- Home
+- Streams
+- Content
+- Clips
 
-- delete the message
-- timeout for 10 seconds, 1 minute, 10 minutes or 1 hour
-- ban the user
+**Organise**
+- Media
+- Calendar
+- Insights
 
-The Control Room toolbar also provides:
+Settings remains at the bottom. Connection status has been reduced to small health indicators rather than four full status rows competing with navigation.
 
-- Slow Mode
-- Followers-only Mode
-- Subscribers-only Mode
-- Emote-only Mode
-- Clear Chat
+At narrower desktop sizes the sidebar collapses into an icon rail without hiding the workspace.
 
-### Ads Manager
-Control Room now includes an Ads Manager with:
+### Cleaner app chrome
 
-- current Twitch ad schedule
-- next-ad countdown
-- remaining snoozes
-- pre-roll-free time
-- **Snooze +5m**
-- manual 30 / 60 / 90 / 120 / 180 second commercial controls
+The top bar now shows the current workspace area, search, Control Room and Capture actions instead of decorative desktop chrome.
 
-Manual commercial availability still follows Twitch account eligibility, live-state and cooldown rules.
+Across the normal app:
 
-### Event Log
-Control Room now has a persistent Twitch Event Log for supported EventSub activity, including:
+- borders are quieter
+- panel shadows and bevels are reduced
+- page headings are smaller
+- colour accents are used more selectively
+- content cards reveal secondary actions more gently
+- settings rows are flatter and easier to scan
+- the Spotify mini-player reads more like a footer control than another dashboard panel
 
-- follows
-- custom Channel Point redemptions
-- automatic Channel Point redemptions
-- subscriptions
-- resub messages
-- gifted subscriptions
-- Bits / cheers
-- raids
-- ad-break starts
+### Control Room has been reorganised
 
-Important activity such as follows, Channel Point redemptions and raids can also produce Cave95 notifications while you stream.
+Control Room no longer presents every capability at the same time.
 
-The workspace keeps the most recent 300 activity events.
-
-### Spotify volume in Control Room
-The compact Stream Mode Spotify remote now includes its own volume slider, so normal music controls no longer require opening the larger bottom player.
-
-### Existing systems retained
-The Cave95 UI, offline Control Room, Studio Mode, Twitch dashboard/chat, Twitch clips/markers, Streamlabs scene/replay controls, Spotify mini-player, post-stream Clip Workspace, recovery, diagnostics, media relinking and safer backup/restore systems remain in place.
-
-## One-time Twitch reconnect
-
-v0.6.2 requests additional permissions for moderation, activity events and ad controls.
-
-After installing this release:
-
-1. Open **Settings → Twitch**.
-2. Choose **Configure / Reconnect Twitch**.
-3. Approve the updated permissions in the browser.
-4. Return to Control Room and let Twitch status/chat reconnect.
-
-Your existing Twitch Developer Application and Client ID do not need to be replaced.
-
-The added permissions cover:
+The primary layout is now:
 
 ```text
-moderator:manage:chat_messages
-moderator:manage:banned_users
-moderator:manage:chat_settings
-moderator:read:followers
-channel:read:redemptions
-channel:read:subscriptions
-bits:read
-channel:read:ads
-channel:manage:ads
-channel:edit:commercial
+PROGRAM / PREVIEW                         LIVE CHAT
+────────────────────────────────────     ───────────────
+Local Streamlabs / OBS output            Messages
+Studio scene controls                    Moderation
+
+CAPTURE BAR
+Clip · Mark · Note · Replay
+
+TOOL TRAY
+Session | Sources | Events | Ads | Music | Twitch
 ```
 
-Existing Twitch permissions for stream metadata, clips and chat remain requested as well.
+**Program Preview and Chat stay visible.** Everything else lives in one contextual tool tray.
 
-## Streamlabs source editing
+The tool tray includes:
 
-Streamlabs Desktop Remote Control must already be connected in CTRL HQ.
+- **Session** — objectives, talking points and session log
+- **Sources** — active-scene Streamlabs source controls and property editing
+- **Events** — Twitch follows, rewards, subscriptions, Bits, raids and ad events
+- **Ads** — ad schedule, snooze and eligible manual commercials
+- **Music** — Spotify playback/volume controls
+- **Twitch** — title and category management
 
-In Control Room:
+The last selected Control Room tool is remembered in workspace state.
 
-1. Open **Streamlabs Sources**.
-2. Press **↻ Sources** if needed.
-3. Use the eye control to toggle source visibility.
-4. Select **Edit** to open CTRL HQ's property editor.
-5. Save supported properties directly, or choose **Open native properties** for anything CTRL HQ does not render safely.
+### Stream capture is more immediate
 
-For Game Capture, useful fields such as capture mode / target window should appear when Streamlabs exposes them in the source property metadata.
+Clip, Mark, Note and Replay now live in one horizontal capture strip directly beneath the program preview instead of being mixed into session planning controls.
 
-For Text sources, the text value can be edited when exposed by that source type.
+The moment input remains available and Enter still triggers **Clip This**.
 
-## Program Preview setup
+## Existing functionality retained
 
-For the cleanest preview:
+v0.6.3 keeps the v0.6.2 feature set intact, including:
 
-1. In Streamlabs Desktop / OBS, open a projector or program-output window.
-2. Open CTRL HQ Control Room.
-3. Press **Auto Program**.
-4. Start the preview if it has not started automatically.
+- Twitch Device Authorization and token refresh
+- Twitch title/category controls
+- Twitch EventSub chat
+- chat moderation and channel chat modes
+- Ads Manager
+- Twitch event/activity log
+- Twitch clips and stream markers
+- Streamlabs active-scene sources and property editing
+- Streamlabs scene switching, Studio Mode, TAKE and replay controls
+- optional OBS Studio WebSocket control
+- local program preview
+- offline Control Room
+- Spotify PKCE authentication and remote controls
+- post-stream Clip Workspace
+- content pipeline
+- media library with path-based desktop references
+- calendar and insights
+- crash/session recovery
+- diagnostics and System Status
+- backup/restore with undo snapshot
+- persistent window geometry
 
-You can still manually choose another desktop capture source from the selector.
-
-Program Preview is intentionally local output monitoring rather than a Twitch CDN-player embed.
-
-## Upgrading from v0.6.0
+## Upgrading from v0.6.2
 
 Do **not** uninstall CTRL HQ first.
 
-Replace the repository files with this release, commit to `main`, let GitHub Actions build the new Windows installer, and run the v0.6.2 installer over the existing installation.
+1. Replace the files in your private GitHub repository with the contents of this release.
+2. Commit to `main`.
+3. Let the existing GitHub Action run the regression suite and build the Windows installer.
+4. Run the v0.6.3 installer over your current installation.
 
-The workspace migrates from schema 6.0 to 6.1 automatically. Existing content, streams, media links, appearance, connection configuration, Spotify setup and other workspace data are retained.
+Your existing workspace, Twitch/Spotify authentication, Streamlabs configuration, content, streams, media references and other data are retained.
+
+No Twitch or Spotify reconnect is required solely for v0.6.3.
 
 ## Build locally
 
@@ -171,35 +149,31 @@ The installer is written to `dist/`.
 
 ## Automated checks
 
-v0.6.2 currently passes **28 regression tests**. GitHub Actions runs them before packaging the Windows installer.
+v0.6.3 currently passes **32 regression tests**.
 
 New coverage includes:
 
-- Streamlabs source listing / property editing / visibility controls
-- Twitch moderation permissions and endpoints
-- Twitch Ads permissions and endpoints
-- EventSub activity subscriptions
-- Program Preview selection logic
-- Stream Mode Spotify volume control
+- Studio default-theme migration
+- preservation of non-default theme choices
+- Control Room progressive-disclosure tabs
+- persistent Control Room tool selection
+- preview and chat remaining first-class Control Room surfaces
 
-All previous migration, privacy, recovery, Twitch, Streamlabs, Spotify, media and Cave95 checks remain.
+All previous Twitch, Streamlabs, Spotify, source-scoping, moderation, ads, EventSub, recovery, media, backup and privacy checks remain.
 
 ## Recommended real-PC QA
 
-After GitHub builds v0.6.2:
+After GitHub builds v0.6.3:
 
-1. Confirm your v0.6.0 workspace and integrations are intact.
-2. Reconnect Twitch once and approve the new permissions.
-3. Open Control Room while offline and confirm normal preparation still works.
-4. Open a Streamlabs projector/program window, press **Auto Program**, and confirm the local output preview is correct.
-5. Load **Streamlabs Sources**, hide/show a harmless source, then edit a Text source.
-6. Test a Game Capture source and confirm available capture/window properties are shown. Use **Open native properties** for anything not exposed cleanly.
-7. Send a chat message from a safe test account and test Delete / short Timeout where appropriate.
-8. Toggle Slow / Followers / Subs / Emote modes and return them to your preferred state.
-9. Confirm Ads Manager loads the schedule. Test Snooze only when you actually want to move the next ad; test a manual commercial only while live and eligible.
-10. Confirm follow / Channel Point / subscription / Bits / raid / ad events appear in Event Log as those events occur.
-11. Test the Spotify volume slider inside Control Room.
-12. Restart Streamlabs during a Control Room session and confirm CTRL HQ reconnects and refreshes sources.
-13. Restart CTRL HQ and confirm the existing session/recovery behaviour still works.
+1. Confirm your existing workspace and integrations are intact.
+2. Check Home, Content, Streams, Clips, Media and Settings at normal window size.
+3. Resize CTRL HQ down until the compact navigation appears and confirm labels/content remain readable.
+4. Open Control Room offline and confirm Program Preview + Chat remain visible.
+5. Move between Session / Sources / Events / Ads / Music / Twitch and confirm the tray does not affect preview or chat.
+6. Start a real or test session and confirm Clip / Mark / Note / Replay still work from the new capture bar.
+7. Test Studio Mode and TAKE.
+8. Edit an active-scene Streamlabs source.
+9. Confirm chat moderation, Event Log, Ads Manager and Spotify volume still behave normally.
+10. Restart CTRL HQ and confirm window position, appearance and session recovery remain intact.
 
-If any of those behaviours are awkward on the real streaming PC, treat that as v0.6.2.x polish before adding another major feature area.
+Treat any awkward spacing or workflow friction found during a real stream as v0.6.3.x polish rather than adding more controls to the screen.

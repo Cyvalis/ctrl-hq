@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.6.2');
+  assert.equal(pkg.version, '0.6.3');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 6.1);
+  assert.equal(migrated.version, 6.2);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.6.2');
+  assert.equal(payload.appVersion, '0.6.3');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -164,7 +164,7 @@ test('one media file can be linked to multiple content projects', () => {
 });
 
 
-test('appearance preferences migrate and expose all Cave95 controls', () => {
+test('appearance preferences migrate and expose the simplified Studio theme plus legacy themes', () => {
   const ctx = runtime();
   const raw = vm.runInContext(`JSON.stringify(migrate({
     version:5.2,
@@ -172,8 +172,9 @@ test('appearance preferences migrate and expose all Cave95 controls', () => {
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.1);
+  assert.equal(data.version, 6.2);
   assert.deepEqual(data.appearance, { theme:'bearcave', scale:1.2 });
+  assert.match(html, /Studio/);
   assert.match(html, /Cave95/);
   assert.match(html, /Fatal Desktop/);
   assert.match(html, /Bear Cave/);
@@ -269,7 +270,7 @@ test('system health and UI navigation state are part of the migrated workspace',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.1);
+  assert.equal(data.version, 6.2);
   assert.equal(data.ui.lastView, 'settings');
   assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
   assert.match(html, /System status/);
@@ -307,7 +308,7 @@ test('Spotify settings migrate into v0.6 without placing OAuth tokens in workspa
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.1);
+  assert.equal(data.version, 6.2);
   assert.equal(data.integrations.spotify.clientId, 'spotify-client');
   assert.equal(data.integrations.spotify.deviceId, 'device-1');
   assert.equal(data.integrations.spotify.accessToken, undefined);
@@ -332,7 +333,8 @@ test('Control Room exposes Streamlabs source editing and visibility controls', (
   assert.match(electron, /getPropertiesFormData/);
   assert.match(electron, /setPropertiesFormData/);
   assert.match(preload, /updateSourceProperties/);
-  assert.match(html, /STREAMLABS SOURCES/);
+  assert.match(html, /data-cr-panel="sources"/);
+  assert.match(html, /id="smSourceList"/);
   assert.match(html, /sourceEditorModal/);
   assert.match(html, /openStreamlabsSourceEditor/);
 });
@@ -352,7 +354,8 @@ test('Twitch moderation and Ads Manager scopes and endpoints are wired', () => {
   assert.match(html, /\/channels\/ads/);
   assert.match(html, /\/channels\/commercial/);
   assert.match(html, /moderationModal/);
-  assert.match(html, /ADS MANAGER/);
+  assert.match(html, /data-cr-panel="ads"/);
+  assert.match(html, /id="smAdsSummary"/);
 });
 
 test('EventSub activity feed subscribes to follows, rewards, subs, Bits, raids and ads', () => {
@@ -368,13 +371,15 @@ test('EventSub activity feed subscribes to follows, rewards, subs, Bits, raids a
     'channel.ad_break.begin'
   ]) assert.match(electron, new RegExp(eventType.replace(/[.*+?^${}()|[\\]\\]/g,'\\$&')));
   assert.match(electron, /this\.emit\('activity'/);
-  assert.match(html, /EVENT LOG/);
+  assert.match(html, /data-cr-panel="events"/);
+  assert.match(html, /id="smEventLog"/);
   assert.match(html, /function addTwitchActivity/);
   assert.match(html, /activity:Array\.isArray/);
 });
 
 test('Control Room has program preview helper and Spotify volume slider', () => {
-  assert.match(html, /PROGRAM PREVIEW/);
+  assert.match(html, /id="smPreviewVideo"/);
+  assert.match(html, /Auto program/);
   assert.match(html, /useBestProgramPreview/);
   assert.match(html, /sm-spotify-volume/);
   assert.match(html, /spotifySetVolume/);
@@ -387,12 +392,36 @@ test('Streamlabs source list is scoped to the active scene and visibility is sce
   assert.match(electron, /for \(const item of Array\.isArray\(sceneItems\)/);
   assert.match(electron, /sceneItemId = ''/);
   assert.match(preload, /setSourceVisibility: \(sourceId, visible, sceneItemId = ''\)/);
-  assert.match(html, /IN SCENE/);
+  assert.match(html, /source items from the active scene|current active scene/i);
   assert.doesNotMatch(html, /other scene/);
 });
 
+
+
+test('v0.6.3 Studio UI is the default and migrates the old default Cave95 appearance', () => {
+  const ctx = runtime();
+  const fresh = JSON.parse(vm.runInContext(`JSON.stringify(seedState())`, ctx));
+  assert.equal(fresh.version, 6.2);
+  assert.equal(fresh.appearance.theme, 'studio');
+  assert.equal(fresh.ui.controlRoomTab, 'session');
+  const migrated = JSON.parse(vm.runInContext(`JSON.stringify(migrate({version:6.1,appearance:{theme:'cave95',scale:1.1},items:[],streams:[],assets:[]}))`, ctx));
+  assert.equal(migrated.appearance.theme, 'studio');
+  assert.match(html, /html\[data-theme="studio"\]/);
+  assert.match(html, /CREATOR WORKSPACE/);
+});
+
+test('Control Room uses progressive disclosure instead of permanently showing every tool', () => {
+  for (const tab of ['session','sources','events','ads','music','twitch']) {
+    assert.match(html, new RegExp(`data-cr-tab="${tab}"`));
+    assert.match(html, new RegExp(`data-cr-panel="${tab}"`));
+  }
+  assert.match(html, /function setControlRoomTab\(/);
+  assert.match(html, /function applyControlRoomTab\(/);
+  assert.match(html, /class="sm-chat-column"/);
+  assert.match(html, /class="sm-program"/);
+});
 test('Chat moderation clearly distinguishes broadcaster messages from viewer moderation', () => {
-  assert.match(html, /mod-toolbar-label">MODS/);
+  assert.match(html, /mod-toolbar-label">MOD/);
   assert.match(html, /class="chat-self"/);
   assert.match(html, /Broadcaster messages cannot be deleted, timed out or banned/);
   assert.match(html, /m\.userId&&!self/);

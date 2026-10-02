@@ -1,6 +1,6 @@
 {
   "name": "ctrl-hq",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "description": "Personal desktop creator control centre",
   "main": "electron.cjs",
