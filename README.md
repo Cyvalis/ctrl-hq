@@ -1,101 +1,149 @@
-# CTRL HQ v0.6.0 — Spotify Remote
+# CTRL HQ v0.6.1 — Control Room Expansion
 
-CTRL HQ is a personal Windows creator control centre for stream planning, live Control Room/Stream Mode, Twitch and Streamlabs/OBS control, post-stream clip review, content production, media linking, scheduling and creator analytics.
+CTRL HQ is a personal Windows creator control centre for stream planning, live Control Room/Stream Mode, Twitch and Streamlabs/OBS control, Spotify playback control, post-stream clip review, content production, media linking, scheduling and creator analytics.
 
-v0.6.0 is the first feature release after the v0.5 foundation freeze. It adds a private Spotify Connect remote without changing CTRL HQ's stream-audio path.
+v0.6.1 is focused on the live-stream cockpit after real-world use of v0.6.0. It adds the controls that were still forcing you to leave CTRL HQ during a stream.
 
 ## What changed
 
-### Cave95 Spotify mini-player
-A persistent player now sits along the bottom of the desktop workspace. When Spotify is connected it shows:
+### Streamlabs source controls
+Control Room now has a **Streamlabs Sources** panel for the active scene.
 
-- current track / episode
-- artist or show name
-- album artwork
-- play / pause
-- previous / next
-- seek position
-- Spotify volume
-- Spotify Connect device selector
-- click the track to open it in Spotify
+It can:
 
-The mini-player is responsive: on smaller CTRL HQ windows it drops the less-important seek/device controls before sacrificing track readability.
+- list active Streamlabs sources
+- show / hide scene sources
+- inspect editable source properties
+- update supported source properties directly in CTRL HQ
+- open the native Streamlabs properties window as a fallback
 
-### Stream Mode Spotify controls
-Stream Mode now contains a compact Spotify remote beside the session workflow. You can pause, resume, skip back and skip forward without leaving the Control Room.
+CTRL HQ reads the source-property metadata Streamlabs exposes instead of hard-coding one editor for every source type. This means common source properties such as Text source content and Game Capture options can be surfaced when Streamlabs exposes them through the local API.
 
-This works in the offline Control Room too, so it can be used while preparing a stream or testing scenes.
+### Program Preview
+The video area is now explicitly a **Program Preview**.
 
-### Secure Spotify sign-in
-The installed Windows build uses Spotify Authorization Code with PKCE.
+Use **Auto Program** after opening a Streamlabs/OBS projector/program-output window. CTRL HQ prioritises projector and Streamlabs/OBS windows instead of blindly selecting another desktop window.
 
-CTRL HQ stores the resulting access/refresh tokens in Electron / Windows secure storage. No Spotify Client Secret is embedded in the application or stored in the workspace JSON.
+This is a local preview of the output leaving Streamlabs/OBS, so it avoids the broadcast delay of watching the Twitch player.
 
-The OAuth callback used by this release is:
+### Twitch moderation
+Live chat now has moderation controls.
+
+From a user's message you can:
+
+- delete the message
+- timeout for 10 seconds, 1 minute, 10 minutes or 1 hour
+- ban the user
+
+The Control Room toolbar also provides:
+
+- Slow Mode
+- Followers-only Mode
+- Subscribers-only Mode
+- Emote-only Mode
+- Clear Chat
+
+### Ads Manager
+Control Room now includes an Ads Manager with:
+
+- current Twitch ad schedule
+- next-ad countdown
+- remaining snoozes
+- pre-roll-free time
+- **Snooze +5m**
+- manual 30 / 60 / 90 / 120 / 180 second commercial controls
+
+Manual commercial availability still follows Twitch account eligibility, live-state and cooldown rules.
+
+### Event Log
+Control Room now has a persistent Twitch Event Log for supported EventSub activity, including:
+
+- follows
+- custom Channel Point redemptions
+- automatic Channel Point redemptions
+- subscriptions
+- resub messages
+- gifted subscriptions
+- Bits / cheers
+- raids
+- ad-break starts
+
+Important activity such as follows, Channel Point redemptions and raids can also produce Cave95 notifications while you stream.
+
+The workspace keeps the most recent 300 activity events.
+
+### Spotify volume in Control Room
+The compact Stream Mode Spotify remote now includes its own volume slider, so normal music controls no longer require opening the larger bottom player.
+
+### Existing systems retained
+The Cave95 UI, offline Control Room, Studio Mode, Twitch dashboard/chat, Twitch clips/markers, Streamlabs scene/replay controls, Spotify mini-player, post-stream Clip Workspace, recovery, diagnostics, media relinking and safer backup/restore systems remain in place.
+
+## One-time Twitch reconnect
+
+v0.6.1 requests additional permissions for moderation, activity events and ad controls.
+
+After installing this release:
+
+1. Open **Settings → Twitch**.
+2. Choose **Configure / Reconnect Twitch**.
+3. Approve the updated permissions in the browser.
+4. Return to Control Room and let Twitch status/chat reconnect.
+
+Your existing Twitch Developer Application and Client ID do not need to be replaced.
+
+The added permissions cover:
 
 ```text
-http://127.0.0.1:43821/callback
+moderator:manage:chat_messages
+moderator:manage:banned_users
+moderator:manage:chat_settings
+moderator:read:followers
+channel:read:redemptions
+channel:read:subscriptions
+bits:read
+channel:read:ads
+channel:manage:ads
+channel:edit:commercial
 ```
 
-### Spotify System Status
-Settings → System Status now shows Spotify as an optional integration, including the active device/current track when available.
+Existing Twitch permissions for stream metadata, clips and chat remain requested as well.
 
-Spotify does not make the overall creator-health indicator fail if you choose not to connect it.
+## Streamlabs source editing
 
-### Existing reliability retained
-The v0.5.4 recovery, diagnostics, media relinking, safer restore, window persistence, Cave95 themes, Stream Mode, Twitch, Streamlabs Desktop and OBS functionality remain intact.
+Streamlabs Desktop Remote Control must already be connected in CTRL HQ.
 
-## One-time Spotify developer setup
+In Control Room:
 
-Spotify's current Development Mode is suitable for a personal project like CTRL HQ. The app owner must have Spotify Premium, and playback-control endpoints require Premium.
+1. Open **Streamlabs Sources**.
+2. Press **↻ Sources** if needed.
+3. Use the eye control to toggle source visibility.
+4. Select **Edit** to open CTRL HQ's property editor.
+5. Save supported properties directly, or choose **Open native properties** for anything CTRL HQ does not render safely.
 
-1. Open the Spotify Developer Dashboard.
-2. Create your developer application.
-3. Add this exact Redirect URI:
+For Game Capture, useful fields such as capture mode / target window should appear when Streamlabs exposes them in the source property metadata.
 
-```text
-http://127.0.0.1:43821/callback
-```
+For Text sources, the text value can be edited when exposed by that source type.
 
-4. Copy the application's **Client ID**.
-5. Install / open CTRL HQ v0.6.0.
-6. Go to **Settings → Spotify → Connect**.
-7. Paste the Client ID.
-8. Press **Connect with Spotify**.
-9. Approve CTRL HQ in the browser window.
+## Program Preview setup
 
-You do not need to place a Spotify Client Secret in CTRL HQ.
+For the cleanest preview:
 
-CTRL HQ requests only:
+1. In Streamlabs Desktop / OBS, open a projector or program-output window.
+2. Open CTRL HQ Control Room.
+3. Press **Auto Program**.
+4. Start the preview if it has not started automatically.
 
-```text
-user-read-playback-state
-user-modify-playback-state
-```
+You can still manually choose another desktop capture source from the selector.
 
-These let it read your current Spotify Connect playback/device state and send player-control commands.
+Program Preview is intentionally local output monitoring rather than a Twitch CDN-player embed.
 
-## Important Spotify boundary
+## Upgrading from v0.6.0
 
-The Spotify integration is deliberately a **private remote for your own playback**.
+Do **not** uninstall CTRL HQ first.
 
-CTRL HQ does not:
+Replace the repository files with this release, commit to `main`, let GitHub Actions build the new Windows installer, and run the v0.6.1 installer over the existing installation.
 
-- capture Spotify audio
-- download Spotify tracks
-- mix Spotify audio into OBS / Streamlabs
-- rebroadcast Spotify content
-- synchronise Spotify audio to recorded or streamed video
-
-If you need music that is licensed for Twitch/YouTube broadcasting, that remains a separate content/licensing decision outside this integration.
-
-## Upgrading from v0.5.4
-
-Do **not** uninstall CTRL HQ.
-
-Replace the repository files with the contents of this release, commit them to `main`, and let the existing GitHub Actions workflow build the Windows installer. Run the v0.6.0 installer over your existing installation.
-
-The workspace storage key moves from v5 to v6 and automatically migrates your existing content, streams, media links, Cave95 appearance, Twitch login, Streamlabs token, OBS password and YouTube configuration.
+The workspace migrates from schema 6.0 to 6.1 automatically. Existing content, streams, media links, appearance, connection configuration, Spotify setup and other workspace data are retained.
 
 ## Build locally
 
@@ -115,33 +163,35 @@ The installer is written to `dist/`.
 
 ## Automated checks
 
-v0.6.0 currently passes **24 regression tests**. GitHub Actions runs them before packaging the Windows installer.
+v0.6.1 currently passes **28 regression tests**. GitHub Actions runs them before packaging the Windows installer.
 
-The existing v0.5 foundation checks remain, with additional coverage for:
+New coverage includes:
 
-- Spotify PKCE authentication
-- fixed loopback OAuth callback
-- absence of a Spotify Client Secret
-- secure native Spotify bridge
-- player-control endpoint allowlist
-- v5 → v6 workspace migration
-- Spotify mini-player / Stream Mode UI
-- non-broadcast Spotify policy messaging
+- Streamlabs source listing / property editing / visibility controls
+- Twitch moderation permissions and endpoints
+- Twitch Ads permissions and endpoints
+- EventSub activity subscriptions
+- Program Preview selection logic
+- Stream Mode Spotify volume control
+
+All previous migration, privacy, recovery, Twitch, Streamlabs, Spotify, media and Cave95 checks remain.
 
 ## Recommended real-PC QA
 
-After GitHub builds v0.6.0:
+After GitHub builds v0.6.1:
 
-1. Verify v0.5.4 workspace data is still present.
-2. Create the Spotify developer app and add `http://127.0.0.1:43821/callback`.
-3. Connect Spotify from CTRL HQ Settings.
-4. Start Spotify playback on your PC and confirm title, artist and artwork appear.
-5. Test pause/resume, previous, next and seek.
-6. Test Spotify volume.
-7. Open Spotify on a second available Connect device and test the device selector.
-8. Open offline Control Room and verify the compact Spotify controls work there.
-9. Open Stream Mode during a live stream and confirm Spotify controls do not interfere with Twitch / Streamlabs functionality.
-10. Restart CTRL HQ and confirm Spotify reconnects using the securely stored refresh token.
-11. Disconnect Spotify in Settings and verify the tokens are cleared and the player returns to the disconnected state.
+1. Confirm your v0.6.0 workspace and integrations are intact.
+2. Reconnect Twitch once and approve the new permissions.
+3. Open Control Room while offline and confirm normal preparation still works.
+4. Open a Streamlabs projector/program window, press **Auto Program**, and confirm the local output preview is correct.
+5. Load **Streamlabs Sources**, hide/show a harmless source, then edit a Text source.
+6. Test a Game Capture source and confirm available capture/window properties are shown. Use **Open native properties** for anything not exposed cleanly.
+7. Send a chat message from a safe test account and test Delete / short Timeout where appropriate.
+8. Toggle Slow / Followers / Subs / Emote modes and return them to your preferred state.
+9. Confirm Ads Manager loads the schedule. Test Snooze only when you actually want to move the next ad; test a manual commercial only while live and eligible.
+10. Confirm follow / Channel Point / subscription / Bits / raid / ad events appear in Event Log as those events occur.
+11. Test the Spotify volume slider inside Control Room.
+12. Restart Streamlabs during a Control Room session and confirm CTRL HQ reconnects and refreshes sources.
+13. Restart CTRL HQ and confirm the existing session/recovery behaviour still works.
 
-If Spotify returns a Premium/development-mode restriction, confirm the Spotify account that owns the developer application still has Premium and that the account using CTRL HQ is authorized for that Development Mode app.
+If any of those behaviours are awkward on the real streaming PC, treat that as v0.6.1.x polish before adding another major feature area.

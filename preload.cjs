@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     setStudioMode: (enabled) => ipcRenderer.invoke('streamlabs:studio', enabled),
     takeTransition: () => ipcRenderer.invoke('streamlabs:take'),
     saveReplay: () => ipcRenderer.invoke('streamlabs:replay'),
+    sources: () => ipcRenderer.invoke('streamlabs:sources'),
+    updateSource: (sourceId, patch) => ipcRenderer.invoke('streamlabs:source:update', { sourceId, patch }),
+    updateSourceProperties: (sourceId, properties) => ipcRenderer.invoke('streamlabs:source:properties', { sourceId, properties }),
+    setSourceVisibility: (sourceId, visible) => ipcRenderer.invoke('streamlabs:source:visibility', { sourceId, visible }),
+    openSourceProperties: (sourceId) => ipcRenderer.invoke('streamlabs:source:openProperties', sourceId),
     disconnect: () => ipcRenderer.invoke('streamlabs:disconnect'),
     forget: () => ipcRenderer.invoke('streamlabs:forget')
   },

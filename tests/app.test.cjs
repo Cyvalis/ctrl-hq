@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.6.0');
+  assert.equal(pkg.version, '0.6.1');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 6.0);
+  assert.equal(migrated.version, 6.1);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.6.0');
+  assert.equal(payload.appVersion, '0.6.1');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -172,7 +172,7 @@ test('appearance preferences migrate and expose all Cave95 controls', () => {
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.0);
+  assert.equal(data.version, 6.1);
   assert.deepEqual(data.appearance, { theme:'bearcave', scale:1.2 });
   assert.match(html, /Cave95/);
   assert.match(html, /Fatal Desktop/);
@@ -269,7 +269,7 @@ test('system health and UI navigation state are part of the migrated workspace',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.0);
+  assert.equal(data.version, 6.1);
   assert.equal(data.ui.lastView, 'settings');
   assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
   assert.match(html, /System status/);
@@ -307,7 +307,7 @@ test('Spotify settings migrate into v0.6 without placing OAuth tokens in workspa
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.0);
+  assert.equal(data.version, 6.1);
   assert.equal(data.integrations.spotify.clientId, 'spotify-client');
   assert.equal(data.integrations.spotify.deviceId, 'device-1');
   assert.equal(data.integrations.spotify.accessToken, undefined);
@@ -321,4 +321,61 @@ test('Spotify UI makes the non-broadcast policy explicit', () => {
   assert.match(html, /does not capture, rebroadcast or synchronise Spotify audio/i);
   assert.match(html, /Spotify remote/);
   assert.match(html, /Spotify Connect device/);
+});
+
+
+test('Control Room exposes Streamlabs source editing and visibility controls', () => {
+  assert.match(electron, /streamlabs:sources/);
+  assert.match(electron, /streamlabs:source:update/);
+  assert.match(electron, /streamlabs:source:properties/);
+  assert.match(electron, /streamlabs:source:visibility/);
+  assert.match(electron, /getPropertiesFormData/);
+  assert.match(electron, /setPropertiesFormData/);
+  assert.match(preload, /updateSourceProperties/);
+  assert.match(html, /STREAMLABS SOURCES/);
+  assert.match(html, /sourceEditorModal/);
+  assert.match(html, /openStreamlabsSourceEditor/);
+});
+
+test('Twitch moderation and Ads Manager scopes and endpoints are wired', () => {
+  for (const scope of [
+    'moderator:manage:chat_messages',
+    'moderator:manage:banned_users',
+    'moderator:manage:chat_settings',
+    'channel:read:ads',
+    'channel:manage:ads',
+    'channel:edit:commercial'
+  ]) assert.match(html, new RegExp(scope.replace(/[.*+?^${}()|[\\]\\]/g,'\\$&')));
+  assert.match(html, /\/moderation\/chat/);
+  assert.match(html, /\/moderation\/bans/);
+  assert.match(html, /\/chat\/settings/);
+  assert.match(html, /\/channels\/ads/);
+  assert.match(html, /\/channels\/commercial/);
+  assert.match(html, /moderationModal/);
+  assert.match(html, /ADS MANAGER/);
+});
+
+test('EventSub activity feed subscribes to follows, rewards, subs, Bits, raids and ads', () => {
+  for (const eventType of [
+    'channel.follow',
+    'channel.channel_points_custom_reward_redemption.add',
+    'channel.channel_points_automatic_reward_redemption.add',
+    'channel.subscribe',
+    'channel.subscription.message',
+    'channel.subscription.gift',
+    'channel.cheer',
+    'channel.raid',
+    'channel.ad_break.begin'
+  ]) assert.match(electron, new RegExp(eventType.replace(/[.*+?^${}()|[\\]\\]/g,'\\$&')));
+  assert.match(electron, /this\.emit\('activity'/);
+  assert.match(html, /EVENT LOG/);
+  assert.match(html, /function addTwitchActivity/);
+  assert.match(html, /activity:Array\.isArray/);
+});
+
+test('Control Room has program preview helper and Spotify volume slider', () => {
+  assert.match(html, /PROGRAM PREVIEW/);
+  assert.match(html, /useBestProgramPreview/);
+  assert.match(html, /sm-spotify-volume/);
+  assert.match(html, /spotifySetVolume/);
 });

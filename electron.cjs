@@ -529,6 +529,84 @@ class StreamlabsBridge {
     return this.refresh();
   }
 
+  async listSources() {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    const [sources, activeScene] = await Promise.all([
+      this.request('SourcesService', 'getSources'),
+      this.request('ScenesService', 'activeScene').catch(() => null)
+    ]);
+    const sceneItems = Array.isArray(activeScene?.items) ? activeScene.items : [];
+    const result = [];
+    for (const source of Array.isArray(sources) ? sources : []) {
+      const sourceId = source.sourceId || source.id || String(source.resourceId || '').match(/Source\[\"(.+?)\"\]/)?.[1] || '';
+      if (!sourceId) continue;
+      const resourceId = source.resourceId || `Source["${sourceId}"]`;
+      let model = source;
+      let settings = {};
+      let properties = [];
+      try { model = { ...source, ...(await this.request(resourceId, 'getModel')) }; } catch {}
+      try { settings = await this.request(resourceId, 'getSettings') || {}; } catch {}
+      try { properties = await this.request(resourceId, 'getPropertiesFormData') || []; } catch {}
+      const item = sceneItems.find((entry) => entry.sourceId === sourceId) || null;
+      result.push({
+        id: sourceId,
+        sourceId,
+        resourceId,
+        name: model.name || source.name || sourceId,
+        type: model.type || source.type || '',
+        audio: !!model.audio,
+        video: !!model.video,
+        muted: !!model.muted,
+        configurable: model.configurable !== false,
+        inActiveScene: !!item,
+        sceneItemId: item?.sceneItemId || '',
+        sceneItemResourceId: item?.resourceId || '',
+        visible: item ? item.visible !== false : null,
+        settings,
+        properties: Array.isArray(properties) ? properties : []
+      });
+    }
+    return { activeScene: activeScene?.name || '', activeSceneId: activeScene?.id || '', sources: result };
+  }
+
+  async updateSource(sourceId, patch = {}) {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    if (!sourceId) throw new Error('Choose a Streamlabs source first.');
+    const resource = `Source["${sourceId}"]`;
+    await this.request(resource, 'updateSettings', patch || {});
+    return this.listSources();
+  }
+
+  async updateSourceProperties(sourceId, properties = []) {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    if (!sourceId) throw new Error('Choose a Streamlabs source first.');
+    const resource = `Source["${sourceId}"]`;
+    await this.request(resource, 'setPropertiesFormData', Array.isArray(properties) ? properties : []);
+    return this.listSources();
+  }
+
+  async openSourceProperties(sourceId) {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    if (!sourceId) throw new Error('Choose a Streamlabs source first.');
+    await this.request('SourcesService', 'showSourceProperties', sourceId);
+    return true;
+  }
+
+  async setSourceVisibility(sourceId, visible) {
+    if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
+    const activeScene = await this.request('ScenesService', 'activeScene');
+    const item = (activeScene?.items || []).find((entry) => entry.sourceId === sourceId);
+    if (!item) throw new Error('That source is not in the active Streamlabs scene.');
+    let resourceId = item.resourceId;
+    if (!resourceId && activeScene?.resourceId && item.sceneItemId) {
+      const helper = await this.request(activeScene.resourceId, 'getItem', item.sceneItemId);
+      resourceId = helper?.resourceId;
+    }
+    if (!resourceId) throw new Error('Streamlabs did not expose the scene item for this source.');
+    await this.request(resourceId, 'setVisibility', !!visible);
+    return this.listSources();
+  }
+
   async saveReplay() {
     if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
     const model = await this.request('StreamingService', 'getModel');
@@ -572,8 +650,9 @@ class TwitchChatBridge {
     const { validation } = await validTwitchToken(clientId);
     const scopes = new Set(validation.scopes || []);
     if (!scopes.has('user:read:chat')) {
-      throw new Error('Reconnect Twitch and approve the chat permission first.');
+      throw new Error('Reconnect Twitch and approve the Control Room permissions first.');
     }
+    this.scopes = scopes;
     this.running = true;
     this.clientId = clientId;
     this.userId = userId;
@@ -602,24 +681,39 @@ class TwitchChatBridge {
         if (!isReconnect) {
           const sessionId = msg?.payload?.session?.id;
           if (!sessionId) return;
-          try {
-            const result = await jsonFetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
-              method: 'POST',
-              headers: {
-                'Client-Id': this.clientId,
-                Authorization: `Bearer ${secrets.accessToken}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                type: 'channel.chat.message',
-                version: '1',
-                condition: { broadcaster_user_id: this.userId, user_id: this.userId },
-                transport: { method: 'websocket', session_id: sessionId }
-              })
-            });
-            if (!result.ok) throw new Error(result.data?.message || `Twitch returned ${result.status}`);
-          } catch (error) {
-            this.emit('error', { message: error.message || 'Could not subscribe to Twitch chat.' });
+          const subscriptions = [
+            { type: 'channel.chat.message', version: '1', scope: 'user:read:chat', condition: { broadcaster_user_id: this.userId, user_id: this.userId } },
+            { type: 'channel.follow', version: '2', scope: 'moderator:read:followers', condition: { broadcaster_user_id: this.userId, moderator_user_id: this.userId } },
+            { type: 'channel.channel_points_custom_reward_redemption.add', version: '1', scope: 'channel:read:redemptions', condition: { broadcaster_user_id: this.userId } },
+            { type: 'channel.channel_points_automatic_reward_redemption.add', version: '2', scope: 'channel:read:redemptions', condition: { broadcaster_user_id: this.userId } },
+            { type: 'channel.subscribe', version: '1', scope: 'channel:read:subscriptions', condition: { broadcaster_user_id: this.userId } },
+            { type: 'channel.subscription.message', version: '1', scope: 'channel:read:subscriptions', condition: { broadcaster_user_id: this.userId } },
+            { type: 'channel.subscription.gift', version: '1', scope: 'channel:read:subscriptions', condition: { broadcaster_user_id: this.userId } },
+            { type: 'channel.cheer', version: '1', scope: 'bits:read', condition: { broadcaster_user_id: this.userId } },
+            { type: 'channel.raid', version: '1', scope: '', condition: { to_broadcaster_user_id: this.userId } },
+            { type: 'channel.ad_break.begin', version: '1', scope: 'channel:read:ads', condition: { broadcaster_user_id: this.userId } }
+          ];
+          for (const sub of subscriptions) {
+            if (sub.scope && !this.scopes?.has(sub.scope)) continue;
+            try {
+              const result = await jsonFetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
+                method: 'POST',
+                headers: {
+                  'Client-Id': this.clientId,
+                  Authorization: `Bearer ${secrets.accessToken}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  type: sub.type,
+                  version: sub.version,
+                  condition: sub.condition,
+                  transport: { method: 'websocket', session_id: sessionId }
+                })
+              });
+              if (!result.ok) throw new Error(result.data?.message || `Twitch returned ${result.status}`);
+            } catch (error) {
+              this.emit('subscription-error', { eventType: sub.type, message: error.message || 'Could not subscribe to Twitch event.' });
+            }
           }
         }
         return;
@@ -633,18 +727,27 @@ class TwitchChatBridge {
         }
         return;
       }
-      if (type === 'notification' && msg?.metadata?.subscription_type === 'channel.chat.message') {
+      if (type === 'notification') {
+        const subscriptionType = msg?.metadata?.subscription_type || '';
         const e = msg?.payload?.event || {};
-        this.emit('message', {
-          id: e.message_id || `${Date.now()}`,
-          userId: e.chatter_user_id || '',
-          login: e.chatter_user_login || '',
-          displayName: e.chatter_user_name || e.chatter_user_login || 'Viewer',
-          color: e.color || '',
-          text: e.message?.text || '',
-          badges: Array.isArray(e.badges) ? e.badges : [],
-          sentAt: msg?.metadata?.message_timestamp || new Date().toISOString()
-        });
+        if (subscriptionType === 'channel.chat.message') {
+          this.emit('message', {
+            id: e.message_id || `${Date.now()}`,
+            userId: e.chatter_user_id || '',
+            login: e.chatter_user_login || '',
+            displayName: e.chatter_user_name || e.chatter_user_login || 'Viewer',
+            color: e.color || '',
+            text: e.message?.text || '',
+            badges: Array.isArray(e.badges) ? e.badges : [],
+            sentAt: msg?.metadata?.message_timestamp || new Date().toISOString()
+          });
+        } else {
+          this.emit('activity', {
+            eventType: subscriptionType,
+            event: e,
+            sentAt: msg?.metadata?.message_timestamp || new Date().toISOString()
+          });
+        }
       }
     };
     ws.onerror = () => this.emit('status', { connected: false, message: 'Twitch chat connection error' });
@@ -1031,6 +1134,11 @@ app.whenReady().then(() => {
   ipcMain.handle('streamlabs:studio', async (_event, enabled) => streamlabs.setStudioMode(!!enabled));
   ipcMain.handle('streamlabs:take', async () => streamlabs.takeStudioTransition());
   ipcMain.handle('streamlabs:replay', async () => streamlabs.saveReplay());
+  ipcMain.handle('streamlabs:sources', async () => streamlabs.listSources());
+  ipcMain.handle('streamlabs:source:update', async (_event, { sourceId, patch }) => streamlabs.updateSource(sourceId, patch));
+  ipcMain.handle('streamlabs:source:properties', async (_event, { sourceId, properties }) => streamlabs.updateSourceProperties(sourceId, properties));
+  ipcMain.handle('streamlabs:source:visibility', async (_event, { sourceId, visible }) => streamlabs.setSourceVisibility(sourceId, visible));
+  ipcMain.handle('streamlabs:source:openProperties', async (_event, sourceId) => streamlabs.openSourceProperties(sourceId));
   ipcMain.handle('streamlabs:disconnect', () => {
     streamlabs.close();
     return true;
