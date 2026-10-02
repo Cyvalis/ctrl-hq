@@ -1,8 +1,16 @@
-# CTRL HQ v0.6.1 — Control Room Expansion
+# CTRL HQ v0.6.2 — Control Room Expansion
 
 CTRL HQ is a personal Windows creator control centre for stream planning, live Control Room/Stream Mode, Twitch and Streamlabs/OBS control, Spotify playback control, post-stream clip review, content production, media linking, scheduling and creator analytics.
 
-v0.6.1 is focused on the live-stream cockpit after real-world use of v0.6.0. It adds the controls that were still forcing you to leave CTRL HQ during a stream.
+v0.6.2 is focused on the live-stream cockpit after real-world use of v0.6.0. It adds the controls that were still forcing you to leave CTRL HQ during a stream.
+
+## v0.6.2 corrective fixes
+
+- Streamlabs Sources now shows only source items from the **current active scene**. Global sources from other scenes are no longer displayed.
+- Scene-item visibility calls now carry the exact `sceneItemId`, so repeated instances of one source use the correct visibility state.
+- Twitch chat now labels your own broadcaster messages as `YOU`. Twitch does not allow the broadcaster's own message to be deleted and you cannot timeout/ban yourself, so per-message moderation controls intentionally appear only on other users.
+- The channel-wide moderation toolbar is labelled **MODS** and remains visible independently of per-message controls.
+
 
 ## What changed
 
@@ -80,7 +88,7 @@ The Cave95 UI, offline Control Room, Studio Mode, Twitch dashboard/chat, Twitch 
 
 ## One-time Twitch reconnect
 
-v0.6.1 requests additional permissions for moderation, activity events and ad controls.
+v0.6.2 requests additional permissions for moderation, activity events and ad controls.
 
 After installing this release:
 
@@ -141,7 +149,7 @@ Program Preview is intentionally local output monitoring rather than a Twitch CD
 
 Do **not** uninstall CTRL HQ first.
 
-Replace the repository files with this release, commit to `main`, let GitHub Actions build the new Windows installer, and run the v0.6.1 installer over the existing installation.
+Replace the repository files with this release, commit to `main`, let GitHub Actions build the new Windows installer, and run the v0.6.2 installer over the existing installation.
 
 The workspace migrates from schema 6.0 to 6.1 automatically. Existing content, streams, media links, appearance, connection configuration, Spotify setup and other workspace data are retained.
 
@@ -163,7 +171,7 @@ The installer is written to `dist/`.
 
 ## Automated checks
 
-v0.6.1 currently passes **28 regression tests**. GitHub Actions runs them before packaging the Windows installer.
+v0.6.2 currently passes **28 regression tests**. GitHub Actions runs them before packaging the Windows installer.
 
 New coverage includes:
 
@@ -178,7 +186,7 @@ All previous migration, privacy, recovery, Twitch, Streamlabs, Spotify, media an
 
 ## Recommended real-PC QA
 
-After GitHub builds v0.6.1:
+After GitHub builds v0.6.2:
 
 1. Confirm your v0.6.0 workspace and integrations are intact.
 2. Reconnect Twitch once and approve the new permissions.
@@ -194,4 +202,4 @@ After GitHub builds v0.6.1:
 12. Restart Streamlabs during a Control Room session and confirm CTRL HQ reconnects and refreshes sources.
 13. Restart CTRL HQ and confirm the existing session/recovery behaviour still works.
 
-If any of those behaviours are awkward on the real streaming PC, treat that as v0.6.1.x polish before adding another major feature area.
+If any of those behaviours are awkward on the real streaming PC, treat that as v0.6.2.x polish before adding another major feature area.

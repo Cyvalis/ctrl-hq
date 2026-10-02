@@ -531,15 +531,29 @@ class StreamlabsBridge {
 
   async listSources() {
     if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
-    const [sources, activeScene] = await Promise.all([
-      this.request('SourcesService', 'getSources'),
-      this.request('ScenesService', 'activeScene').catch(() => null)
-    ]);
-    const sceneItems = Array.isArray(activeScene?.items) ? activeScene.items : [];
-    const result = [];
+    const activeScene = await this.request('ScenesService', 'activeScene').catch(() => null);
+    if (!activeScene) return { activeScene: '', activeSceneId: '', sources: [] };
+
+    // A Source is global in Streamlabs; a SceneItem is the instance that actually belongs
+    // to a scene. Control Room should only show SceneItems from the current active scene.
+    let sceneItems = [];
+    if (activeScene.resourceId) {
+      try { sceneItems = await this.request(activeScene.resourceId, 'getItems') || []; } catch {}
+    }
+    if (!sceneItems.length && Array.isArray(activeScene.items)) sceneItems = activeScene.items;
+
+    const sources = await this.request('SourcesService', 'getSources');
+    const sourceById = new Map();
     for (const source of Array.isArray(sources) ? sources : []) {
       const sourceId = source.sourceId || source.id || String(source.resourceId || '').match(/Source\[\"(.+?)\"\]/)?.[1] || '';
+      if (sourceId) sourceById.set(sourceId, source);
+    }
+
+    const result = [];
+    for (const item of Array.isArray(sceneItems) ? sceneItems : []) {
+      const sourceId = item?.sourceId || '';
       if (!sourceId) continue;
+      let source = sourceById.get(sourceId) || { sourceId, id: sourceId, resourceId: `Source["${sourceId}"]` };
       const resourceId = source.resourceId || `Source["${sourceId}"]`;
       let model = source;
       let settings = {};
@@ -547,9 +561,9 @@ class StreamlabsBridge {
       try { model = { ...source, ...(await this.request(resourceId, 'getModel')) }; } catch {}
       try { settings = await this.request(resourceId, 'getSettings') || {}; } catch {}
       try { properties = await this.request(resourceId, 'getPropertiesFormData') || []; } catch {}
-      const item = sceneItems.find((entry) => entry.sourceId === sourceId) || null;
       result.push({
         id: sourceId,
+        rowId: item.sceneItemId || sourceId,
         sourceId,
         resourceId,
         name: model.name || source.name || sourceId,
@@ -558,10 +572,10 @@ class StreamlabsBridge {
         video: !!model.video,
         muted: !!model.muted,
         configurable: model.configurable !== false,
-        inActiveScene: !!item,
-        sceneItemId: item?.sceneItemId || '',
-        sceneItemResourceId: item?.resourceId || '',
-        visible: item ? item.visible !== false : null,
+        inActiveScene: true,
+        sceneItemId: item.sceneItemId || '',
+        sceneItemResourceId: item.resourceId || '',
+        visible: item.visible !== false,
         settings,
         properties: Array.isArray(properties) ? properties : []
       });
@@ -592,11 +606,16 @@ class StreamlabsBridge {
     return true;
   }
 
-  async setSourceVisibility(sourceId, visible) {
+  async setSourceVisibility(sourceId, visible, sceneItemId = '') {
     if (!this.connected) throw new Error('Streamlabs Desktop is not connected.');
     const activeScene = await this.request('ScenesService', 'activeScene');
-    const item = (activeScene?.items || []).find((entry) => entry.sourceId === sourceId);
-    if (!item) throw new Error('That source is not in the active Streamlabs scene.');
+    let items = [];
+    if (activeScene?.resourceId) {
+      try { items = await this.request(activeScene.resourceId, 'getItems') || []; } catch {}
+    }
+    if (!items.length && Array.isArray(activeScene?.items)) items = activeScene.items;
+    const item = items.find((entry) => sceneItemId ? entry.sceneItemId === sceneItemId : entry.sourceId === sourceId);
+    if (!item) throw new Error('That source item is not in the active Streamlabs scene.');
     let resourceId = item.resourceId;
     if (!resourceId && activeScene?.resourceId && item.sceneItemId) {
       const helper = await this.request(activeScene.resourceId, 'getItem', item.sceneItemId);
@@ -1137,7 +1156,7 @@ app.whenReady().then(() => {
   ipcMain.handle('streamlabs:sources', async () => streamlabs.listSources());
   ipcMain.handle('streamlabs:source:update', async (_event, { sourceId, patch }) => streamlabs.updateSource(sourceId, patch));
   ipcMain.handle('streamlabs:source:properties', async (_event, { sourceId, properties }) => streamlabs.updateSourceProperties(sourceId, properties));
-  ipcMain.handle('streamlabs:source:visibility', async (_event, { sourceId, visible }) => streamlabs.setSourceVisibility(sourceId, visible));
+  ipcMain.handle('streamlabs:source:visibility', async (_event, { sourceId, visible, sceneItemId }) => streamlabs.setSourceVisibility(sourceId, visible, sceneItemId));
   ipcMain.handle('streamlabs:source:openProperties', async (_event, sourceId) => streamlabs.openSourceProperties(sourceId));
   ipcMain.handle('streamlabs:disconnect', () => {
     streamlabs.close();

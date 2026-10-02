@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.6.1');
+  assert.equal(pkg.version, '0.6.2');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.6.1');
+  assert.equal(payload.appVersion, '0.6.2');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -378,4 +378,22 @@ test('Control Room has program preview helper and Spotify volume slider', () => 
   assert.match(html, /useBestProgramPreview/);
   assert.match(html, /sm-spotify-volume/);
   assert.match(html, /spotifySetVolume/);
+});
+
+
+test('Streamlabs source list is scoped to the active scene and visibility is scene-item aware', () => {
+  assert.match(electron, /activeScene\.resourceId/);
+  assert.match(electron, /getItems/);
+  assert.match(electron, /for \(const item of Array\.isArray\(sceneItems\)/);
+  assert.match(electron, /sceneItemId = ''/);
+  assert.match(preload, /setSourceVisibility: \(sourceId, visible, sceneItemId = ''\)/);
+  assert.match(html, /IN SCENE/);
+  assert.doesNotMatch(html, /other scene/);
+});
+
+test('Chat moderation clearly distinguishes broadcaster messages from viewer moderation', () => {
+  assert.match(html, /mod-toolbar-label">MODS/);
+  assert.match(html, /class="chat-self"/);
+  assert.match(html, /Broadcaster messages cannot be deleted, timed out or banned/);
+  assert.match(html, /m\.userId&&!self/);
 });

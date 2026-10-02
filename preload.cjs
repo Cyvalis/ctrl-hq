@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     sources: () => ipcRenderer.invoke('streamlabs:sources'),
     updateSource: (sourceId, patch) => ipcRenderer.invoke('streamlabs:source:update', { sourceId, patch }),
     updateSourceProperties: (sourceId, properties) => ipcRenderer.invoke('streamlabs:source:properties', { sourceId, properties }),
-    setSourceVisibility: (sourceId, visible) => ipcRenderer.invoke('streamlabs:source:visibility', { sourceId, visible }),
+    setSourceVisibility: (sourceId, visible, sceneItemId = '') => ipcRenderer.invoke('streamlabs:source:visibility', { sourceId, visible, sceneItemId }),
     openSourceProperties: (sourceId) => ipcRenderer.invoke('streamlabs:source:openProperties', sourceId),
     disconnect: () => ipcRenderer.invoke('streamlabs:disconnect'),
     forget: () => ipcRenderer.invoke('streamlabs:forget')
