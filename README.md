@@ -2,6 +2,17 @@
 
 CTRL HQ is a personal Windows creator workspace for stream planning, live Twitch/Streamlabs control, Spotify playback control, post-stream clip review, media linking, content production, scheduling and creator analytics.
 
+## v0.6.5 — In-app updates
+
+CTRL HQ can now update itself from private GitHub Releases.
+
+- The installed app checks the latest `Cyvalis/ctrl-hq` release when private update access is configured.
+- Use a fine-grained GitHub token restricted to this repository with **Contents: Read-only**.
+- The token is encrypted with Electron/Windows `safeStorage` and is never written to workspace state or backups.
+- When an update is available, Settings offers an **Install** button. CTRL HQ downloads the release installer, closes, installs it silently, and reopens.
+- GitHub Actions publishes each successful versioned Windows build as a Release in addition to keeping the normal Actions artifact.
+- v0.6.5 requires one final manual install; future versions can then be installed from inside CTRL HQ.
+
 ## v0.6.4 — Stream plan backlog
 
 Stream planning no longer requires a date or time.

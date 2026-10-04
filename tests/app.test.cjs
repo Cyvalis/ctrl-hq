@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.6.4');
+  assert.equal(pkg.version, '0.6.5');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.6.4');
+  assert.equal(payload.appVersion, '0.6.5');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -219,7 +219,7 @@ test('desktop media references never delete the original source file', () => {
 test('Stream Mode supports an offline Control Room without creating stream history', () => {
   assert.match(html, /function openControlRoom\(/);
   assert.match(html, /Control Room opened · choose a planned stream/);
-  assert.match(html, /Offline Control Room/);
+  assert.match(html, /OFFLINE CONTROL/);
   assert.match(html, /Start tracked session/);
 });
 
@@ -347,6 +347,22 @@ test('Spotify UI makes the non-broadcast policy explicit', () => {
 });
 
 
+test('private in-app updater keeps GitHub access in the Electron main process', () => {
+  assert.match(electron, /githubUpdateToken/);
+  assert.match(electron, /safeStorage/);
+  assert.match(electron, /updates:check/);
+  assert.match(electron, /updates:install/);
+  assert.match(electron, /releases\/latest/);
+  assert.match(electron, /application\/octet-stream/);
+  assert.match(preload, /updates:/);
+  assert.match(preload, /ipcRenderer\.invoke\('updates:check'\)/);
+  assert.match(html, /Software updates/);
+  assert.match(html, /fine-grained GitHub token/i);
+  assert.match(html, /Contents: Read-only/);
+  assert.match(html, /installAppUpdate/);
+  assert.doesNotMatch(html, /secrets\.get\(['"]githubUpdateToken/);
+});
+
 test('Control Room exposes Streamlabs source editing and visibility controls', () => {
   assert.match(electron, /streamlabs:sources/);
   assert.match(electron, /streamlabs:source:update/);
@@ -420,7 +436,7 @@ test('Streamlabs source list is scoped to the active scene and visibility is sce
 
 
 
-test('v0.6.4 Studio UI is the default and migrates the old default Cave95 appearance', () => {
+test('v0.6.5 Studio UI is the default and migrates the old default Cave95 appearance', () => {
   const ctx = runtime();
   const fresh = JSON.parse(vm.runInContext(`JSON.stringify(seedState())`, ctx));
   assert.equal(fresh.version, 6.3);
