@@ -1,6 +1,19 @@
-# CTRL HQ v0.6.3 — Studio UI Simplification
+# CTRL HQ v0.6.6 — Stream Browser
 
 CTRL HQ is a personal Windows creator workspace for stream planning, live Twitch/Streamlabs control, Spotify playback control, post-stream clip review, media linking, content production, scheduling and creator analytics.
+
+## v0.6.6 — Stream browser
+
+The Streams page now scales cleanly to large imported series such as the 48-plan ATM10 roadmap.
+
+- **Compact view** is the default, showing stream number, title, phase, checklist progress and quick actions without expanding every objective.
+- **Detailed view** keeps the previous full-card layout when you want to inspect goals and talking points.
+- Search matches stream titles, categories, series, phases, tags, goals and talking points.
+- Filter by imported **series** or **phase**.
+- Use **Jump to a plan** to load any matching backlog item directly into Control Room.
+- Backlog plans are paginated at **12 per page**.
+- Scheduled, backlog and history sections can be collapsed independently; history starts collapsed.
+- Existing stream plans and imported ATM10 data require no migration.
 
 ## v0.6.5 — In-app updates
 
