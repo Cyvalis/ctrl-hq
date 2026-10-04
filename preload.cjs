@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     log: (level, message, meta) => ipcRenderer.invoke('native:log', { level, message, meta }),
     openLogs: () => ipcRenderer.invoke('native:openLogs')
   },
+  updates: {
+    status: () => ipcRenderer.invoke('updates:status'),
+    configure: (token) => ipcRenderer.invoke('updates:configure', token),
+    check: () => ipcRenderer.invoke('updates:check'),
+    install: (assetId, version) => ipcRenderer.invoke('updates:install', { assetId, version })
+  },
   secrets: {
     get: (key) => ipcRenderer.invoke('native:secret:get', key),
     set: (key, value) => ipcRenderer.invoke('native:secret:set', { key, value })
