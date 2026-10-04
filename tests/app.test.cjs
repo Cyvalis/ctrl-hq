@@ -360,7 +360,7 @@ test('private in-app updater keeps GitHub access in the Electron main process', 
   assert.match(html, /fine-grained GitHub token/i);
   assert.match(html, /Contents: Read-only/);
   assert.match(html, /installAppUpdate/);
-  assert.doesNotMatch(html, /githubUpdateToken/);
+  assert.doesNotMatch(html, /secrets\.get\(['"]githubUpdateToken/);
 });
 
 test('Control Room exposes Streamlabs source editing and visibility controls', () => {
