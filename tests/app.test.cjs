@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.6.3');
+  assert.equal(pkg.version, '0.6.4');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -82,7 +82,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 6.2);
+  assert.equal(migrated.version, 6.3);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -113,11 +113,33 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.6.3');
+  assert.equal(payload.appVersion, '0.6.4');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
   assert.equal(payload.workspace.integrations.youtube.apiKey, '');
+});
+
+test('stream plans support unscheduled backlog imports and Control Room selection', () => {
+  assert.match(html, /ctrlhq-stream-plans/);
+  assert.match(html, /Import plans/);
+  assert.match(html, /Planned streams/);
+  assert.match(html, /Unscheduled/);
+  assert.match(html, /id="smPlanPicker"/);
+  assert.match(html, /Choose a planned stream/);
+  assert.match(html, /function importStreamPlans\(/);
+  assert.match(html, /function chooseControlRoomPlan\(/);
+
+  const ctx = runtime();
+  const data = JSON.parse(vm.runInContext(`JSON.stringify(migrate({
+    version:6.2,
+    items:[],assets:[],
+    streams:[{id:'u',title:'Unscheduled plan',date:null,time:null,goals:['Goal'],moments:[],status:'Planned'}]
+  }))`, ctx));
+  assert.equal(data.streams[0].date, '');
+  assert.equal(data.streams[0].time, '');
+  assert.equal(data.streams[0].status, 'Planned');
+  assert.equal(data.streams[0].planOrder, 1);
 });
 
 test('starting another stream resumes the already-live session instead of creating two', () => {
@@ -172,7 +194,7 @@ test('appearance preferences migrate and expose the simplified Studio theme plus
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.2);
+  assert.equal(data.version, 6.3);
   assert.deepEqual(data.appearance, { theme:'bearcave', scale:1.2 });
   assert.match(html, /Studio/);
   assert.match(html, /Cave95/);
@@ -270,7 +292,7 @@ test('system health and UI navigation state are part of the migrated workspace',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.2);
+  assert.equal(data.version, 6.3);
   assert.equal(data.ui.lastView, 'settings');
   assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
   assert.match(html, /System status/);
@@ -308,7 +330,7 @@ test('Spotify settings migrate into v0.6 without placing OAuth tokens in workspa
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 6.2);
+  assert.equal(data.version, 6.3);
   assert.equal(data.integrations.spotify.clientId, 'spotify-client');
   assert.equal(data.integrations.spotify.deviceId, 'device-1');
   assert.equal(data.integrations.spotify.accessToken, undefined);
@@ -398,10 +420,10 @@ test('Streamlabs source list is scoped to the active scene and visibility is sce
 
 
 
-test('v0.6.3 Studio UI is the default and migrates the old default Cave95 appearance', () => {
+test('v0.6.4 Studio UI is the default and migrates the old default Cave95 appearance', () => {
   const ctx = runtime();
   const fresh = JSON.parse(vm.runInContext(`JSON.stringify(seedState())`, ctx));
-  assert.equal(fresh.version, 6.2);
+  assert.equal(fresh.version, 6.3);
   assert.equal(fresh.appearance.theme, 'studio');
   assert.equal(fresh.ui.controlRoomTab, 'session');
   const migrated = JSON.parse(vm.runInContext(`JSON.stringify(migrate({version:6.1,appearance:{theme:'cave95',scale:1.1},items:[],streams:[],assets:[]}))`, ctx));

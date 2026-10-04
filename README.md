@@ -2,6 +2,18 @@
 
 CTRL HQ is a personal Windows creator workspace for stream planning, live Twitch/Streamlabs control, Spotify playback control, post-stream clip review, media linking, content production, scheduling and creator analytics.
 
+## v0.6.4 — Stream plan backlog
+
+Stream planning no longer requires a date or time.
+
+- Create stream plans as an unscheduled backlog and schedule them only when useful.
+- Import JSON bundles with `format: "ctrlhq-stream-plans"`; imported objectives become Control Room checklist goals.
+- Imported bundles retain series/phase metadata and duplicate imports are skipped safely.
+- Open Control Room without starting a tracked session, choose any planned stream from the backlog, review its objectives, then start it when you are ready to go live.
+- Dated plans still appear in Calendar; unscheduled plans stay out of Calendar automatically.
+- Existing v0.6.x workspace data migrates without requiring changes.
+
+
 v0.6.3 is deliberately a **UX release**, not a feature expansion. Everything added through v0.6.2 remains available, but the interface has been reorganised so the most important information stays visible and secondary controls appear only when needed.
 
 ## What changed

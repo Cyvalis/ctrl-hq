@@ -36,6 +36,9 @@ jobs:
       - name: Install CTRL HQ dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Test CTRL HQ
+        run: npm test
+
       - name: Build CTRL HQ
         run: npx electron-builder --win nsis --publish never
         env:
