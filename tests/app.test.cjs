@@ -219,7 +219,7 @@ test('desktop media references never delete the original source file', () => {
 test('Stream Mode supports an offline Control Room without creating stream history', () => {
   assert.match(html, /function openControlRoom\(/);
   assert.match(html, /Control Room opened · choose a planned stream/);
-  assert.match(html, /Offline Control Room/);
+  assert.match(html, /OFFLINE CONTROL/);
   assert.match(html, /Start tracked session/);
 });
 
