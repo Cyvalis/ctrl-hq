@@ -581,6 +581,23 @@ function linkAsset(id){openAssetLinker(id)}
 function linkPreviewAsset(){if(previewAssetId)openAssetLinker(previewAssetId)}
 async function deletePreviewAsset(){if(!previewAssetId)return;let asset=state.assets.find(a=>a.id===previewAssetId);if(!confirm(asset?.storage==='path'?'Remove this file reference from CTRL HQ? The original file will not be deleted.':'Remove this stored media file from CTRL HQ?'))return;let id=previewAssetId;if(asset?.storage!=='path')await deleteBlob(id).catch(()=>{});state.assets=state.assets.filter(a=>a.id!==id);state.items.forEach(i=>i.assetIds=(i.assetIds||[]).filter(x=>x!==id));closeAssetPreview();save();show('library');toast('Media removed from Library')}
 
+function streamSearchText(s){return [s.title,s.category,s.series,s.phase,s.goal,...(s.tags||[]),...(s.goals||[]),...(s.talkingPoints||[])].filter(Boolean).join(' ').toLowerCase()}
+function streamMatchesBrowse(s){let q=streamBrowse.query.trim().toLowerCase();if(q&&!streamSearchText(s).includes(q))return false;if(streamBrowse.series!=='all'&&(s.series||'')!==streamBrowse.series)return false;if(streamBrowse.phase!=='all'&&(s.phase||'')!==streamBrowse.phase)return false;return true}
+function setStreamBrowse(key,value){streamBrowse[key]=value;if(['query','series','phase','density'].includes(key))streamBrowse.backlogPage=1;renderStreams()}
+function toggleStreamSection(key){streamBrowse[key]=!streamBrowse[key];renderStreams()}
+function streamProgress(s){let total=(s.goals||[]).length,done=(s.completedGoals||[]).length;return {total,done,pct:total?Math.round(done/total*100):0}}
+function streamCompactCard(s){
+  let p=streamProgress(s),order=Number.isFinite(Number(s.sourceOrder))?Number(s.sourceOrder):Number.isFinite(Number(s.planOrder))?Number(s.planOrder):'-';
+  let meta=[s.phase||s.series||s.category,p.total?`${p.done}/${p.total} goals`:'No goals',streamScheduleLabel(s)].filter(Boolean);
+  return `<article class="stream-compact"><div class="stream-compact-main"><div class="stream-compact-top"><span class="stream-order">#${esc(order)}</span><h4 title="${esc(s.title)}">${esc(s.title)}</h4></div><div class="stream-compact-meta"><span>${meta.map(esc).join(' / ')}</span><span class="stream-progress" title="${p.pct}% complete"><i style="width:${p.pct}%"></i></span></div></div><div class="stream-compact-actions"><button class="primary" onclick="${s.status==='Live'?`startStream('${s.id}')`:`openControlRoom('${s.id}')`}">${s.status==='Live'?'Open':'Load'}</button><button class="secondary" onclick="editStream('${s.id}')">Edit</button></div></article>`
+}
+function streamSection(title,eyebrow,items,openKey,emptyText,{paginate=false}={}){
+  let open=streamBrowse[openKey]!==false,list=items,page=1,pages=1,start=0,end=items.length;
+  if(paginate){pages=Math.max(1,Math.ceil(items.length/streamBrowse.perPage));streamBrowse.backlogPage=Math.min(Math.max(1,streamBrowse.backlogPage),pages);page=streamBrowse.backlogPage;start=(page-1)*streamBrowse.perPage;end=Math.min(items.length,start+streamBrowse.perPage);list=items.slice(start,end)}
+  let body=items.length?(streamBrowse.density==='compact'?`<div class="stream-compact-list">${list.map(streamCompactCard).join('')}</div>`:`<div class="stream-list">${list.map(streamCard).join('')}</div>`):`<div class="stream-empty">${emptyText}</div>`;
+  let pagination=paginate&&items.length>streamBrowse.perPage?`<div class="stream-pagination"><span>Showing ${start+1}-${end} of ${items.length}</span><div><button class="secondary" onclick="streamBrowse.backlogPage=Math.max(1,streamBrowse.backlogPage-1);renderStreams()" ${page===1?'disabled':''}>&lt; Previous</button><button class="secondary" onclick="streamBrowse.backlogPage=Math.min(${pages},streamBrowse.backlogPage+1);renderStreams()" ${page===pages?'disabled':''}>Next &gt;</button></div></div>`:'';
+  return `<section class="stream-section ${open?'':'collapsed'}"><div class="stream-section-head"><div><div class="eyebrow">${eyebrow}</div><h3>${title}</h3></div><div style="display:flex;align-items:center;gap:10px"><span>${items.length}</span><button onclick="toggleStreamSection('${openKey}')">${open?'Hide':'Show'}</button></div></div><div class="stream-section-body">${body}${pagination}</div></section>`
+}
 function renderStreams(){
   let live=state.streams.filter(s=>s.status==='Live');
   let planned=plannedStreamQueue(),scheduled=planned.filter(s=>s.date),backlog=planned.filter(s=>!s.date);
