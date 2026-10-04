@@ -61,7 +61,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.6.5');
+  assert.equal(pkg.version, '0.6.6');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -113,7 +113,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.6.5');
+  assert.equal(payload.appVersion, '0.6.6');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -140,6 +140,20 @@ test('stream plans support unscheduled backlog imports and Control Room selectio
   assert.equal(data.streams[0].time, '');
   assert.equal(data.streams[0].status, 'Planned');
   assert.equal(data.streams[0].planOrder, 1);
+});
+
+test('Streams page can navigate large plan backlogs', () => {
+  assert.match(html, /streamBrowse=/);
+  assert.match(html, /Search titles, mods, goals/);
+  assert.match(html, /All series/);
+  assert.match(html, /All phases/);
+  assert.match(html, /Jump to a plan/);
+  assert.match(html, /Compact/);
+  assert.match(html, /Detailed/);
+  assert.match(html, /streamCompactCard/);
+  assert.match(html, /stream-pagination/);
+  assert.match(html, /perPage:12/);
+  assert.match(html, /historyOpen:false/);
 });
 
 test('starting another stream resumes the already-live session instead of creating two', () => {
@@ -436,7 +450,7 @@ test('Streamlabs source list is scoped to the active scene and visibility is sce
 
 
 
-test('v0.6.5 Studio UI is the default and migrates the old default Cave95 appearance', () => {
+test('v0.6.6 Studio UI is the default and migrates the old default Cave95 appearance', () => {
   const ctx = runtime();
   const fresh = JSON.parse(vm.runInContext(`JSON.stringify(seedState())`, ctx));
   assert.equal(fresh.version, 6.3);
