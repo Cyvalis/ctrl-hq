@@ -883,7 +883,7 @@ function storyEvidenceItems(s){
   let rows=[];
   for(let m of (s.moments||[]))rows.push({key:'moment:'+m.id,kind:m.kind||'Moment',label:m.label||'Captured moment',offsetSeconds:Number(m.offsetSeconds)||0,source:'Captured moment',trusted:true});
   for(let e of (s.sessionEvents||[]))rows.push({key:'event:'+e.id,kind:e.kind||'Journey event',label:e.label||e.kind||'Journey event',offsetSeconds:Number(e.offsetSeconds)||0,source:'Journey event',trusted:true});
-  for(let g of (s.completedGoals||[]))rows.push({key:'goal:'+encodeURIComponent(g),kind:'Objective',label:g,offsetSeconds:null,source:'Completed objective',trusted:true});
+  for(let g of (s.completedGoals||[]))rows.push({key:'goal:'+encodeURIComponent(g).replace(/'/g,'%27'),kind:'Objective',label:g,offsetSeconds:null,source:'Completed objective',trusted:true});
   return rows.sort((a,b)=>a.offsetSeconds==null?1:b.offsetSeconds==null?-1:a.offsetSeconds-b.offsetSeconds);
 }
 function storyEvidenceByKey(s,key){return storyEvidenceItems(s).find(x=>x.key===key)||null}
