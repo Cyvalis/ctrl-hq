@@ -144,10 +144,13 @@ test('stream plans support unscheduled backlog imports and Control Room selectio
   assert.equal(data.streams[0].planOrder, 1);
 });
 
-test('Control Room plan picker is not recreated by the one-second session timer', () => {
+test('Control Room interactive selectors survive the one-second session timer', () => {
   assert.match(html, /el\.dataset\.signature===signature/);
   assert.match(html, /active\.id==='smPlanSelect'/);
   assert.match(html, /el\.dataset\.signature=signature/);
+  assert.match(html, /sceneSignature=JSON\.stringify/);
+  assert.match(html, /document\.activeElement!==select/);
+  assert.match(html, /select\.dataset\.signature=sceneSignature/);
   assert.match(html, /timerHandle=setInterval\(renderStreamMode,1000\)/);
 });
 
