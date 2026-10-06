@@ -1,3 +1,15 @@
+# MATHAN HQ v0.7.1 — profile restoration hotfix
+
+## v0.7.1 — Legacy profile restoration
+
+v0.7.0 accidentally pointed Electron at `%APPDATA%\\CTRL HQ` instead of the existing v0.6.x profile at `%APPDATA%\\ctrl-hq`. That made the app appear reset even though the original Chromium localStorage, secure integrations and workspace files were still present.
+
+v0.7.1 restores the exact legacy `ctrl-hq` user-data directory. Existing workspace state and encrypted integrations should reappear automatically after installing this hotfix.
+
+The mistaken v0.7.0 profile is left untouched; the hotfix does not delete either profile.
+
+---
+
 # MATHAN HQ v0.7.0 — Creator Journeys + Video Workshop
 
 MATHAN HQ is the private JackMathan creator studio: a Windows workspace for planning streams, running live sessions, capturing evidence, shaping video stories, managing media and keeping creator projects moving.
