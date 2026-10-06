@@ -62,7 +62,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.7.1');
+  assert.equal(pkg.version, '0.7.2');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -115,7 +115,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.7.1');
+  assert.equal(payload.appVersion, '0.7.2');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -142,6 +142,16 @@ test('stream plans support unscheduled backlog imports and Control Room selectio
   assert.equal(data.streams[0].time, '');
   assert.equal(data.streams[0].status, 'Planned');
   assert.equal(data.streams[0].planOrder, 1);
+});
+
+test('Control Room interactive selectors survive the one-second session timer', () => {
+  assert.match(html, /el\.dataset\.signature===signature/);
+  assert.match(html, /active\.id==='smPlanSelect'/);
+  assert.match(html, /el\.dataset\.signature=signature/);
+  assert.match(html, /sceneSignature=JSON\.stringify/);
+  assert.match(html, /document\.activeElement!==select/);
+  assert.match(html, /select\.dataset\.signature=sceneSignature/);
+  assert.match(html, /timerHandle=setInterval\(renderStreamMode,1000\)/);
 });
 
 test('Streams page can navigate large plan backlogs', () => {
