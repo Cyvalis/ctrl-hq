@@ -1,3 +1,32 @@
+# MATHAN HQ v0.8.0 — Session → Story
+
+v0.8 connects tracked streams to actual video production. It deliberately uses creator-confirmed evidence before adding automated transcription or AI interpretation.
+
+## Session → Story
+
+- **Session recording:** attach one original VOD to a completed stream without copying the file.
+- **Timeline calibration:** set where MATHAN HQ session 00:00 appears inside the recording, so tracked timestamps seek to the correct frame even if recording started earlier.
+- **Evidence Lab:** combine captured Clips, Marks, Notes, Creator Journey events and completed objectives into one trusted story timeline.
+- **Story Harvest:** classify evidence as Keep, Maybe or Ignore; assign narrative roles such as Hook, Failure, Progress, Payoff or Conclusion; and add creator context notes.
+- **VOD review:** click a timestamp to seek directly to the evidence, then set precise IN/OUT points from the video player.
+- **Video handoff:** send verified evidence into a chosen Video Workshop or create a new video directly from the session.
+- **Batch harvest:** add every Keep item to the selected video in one action.
+- **Traceable storyboard:** harvested beats keep their stream, evidence key, recording, session timestamp and VOD IN/OUT range.
+- **Source review:** a storyboard beat can jump back to its Evidence Lab source.
+- **Paper-edit runtime:** Video Workshop totals the sourced VOD duration and shows how many beats are evidence verified.
+- **Beat ordering:** move storyboard beats up/down before opening DaVinci Resolve.
+- **Post-stream flow:** saving a post-stream review now opens Story Harvest, while the existing Clip Workspace remains available separately.
+
+### What v0.8 does not do
+
+v0.8 does **not** guess what is happening in footage. There is no automatic speech-to-text, computer vision or AI-generated edit decision list yet. The purpose of this release is to create a trustworthy evidence layer those systems can use later.
+
+The intended workflow is:
+
+`Tracked stream → trusted events → recording → Story Harvest → verified storyboard → paper edit → Resolve`
+
+---
+
 # MATHAN HQ v0.7.1 — profile restoration hotfix
 
 ## v0.7.1 — Legacy profile restoration
