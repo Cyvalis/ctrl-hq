@@ -1,6 +1,28 @@
-# CTRL HQ v0.6.6 — Stream Browser
+# MATHAN HQ v0.7.0 — Creator Journeys + Video Workshop
 
-CTRL HQ is a personal Windows creator workspace for stream planning, live Twitch/Streamlabs control, Spotify playback control, post-stream clip review, media linking, content production, scheduling and creator analytics.
+MATHAN HQ is the private JackMathan creator studio: a Windows workspace for planning streams, running live sessions, capturing evidence, shaping video stories, managing media and keeping creator projects moving.
+
+## v0.7.0 — MATHAN HQ Foundation
+
+This release deliberately focuses on creator structure rather than automatic AI editing.
+
+- **JackMathan rebrand:** the visible app is now MATHAN HQ with one grounded bear-led visual identity. The old vaporwave/Win95 themes are retired from the selectable UI.
+- **Migration safety:** the legacy `uk.ctrlbxt.ctrlhq` application id, `ctrl-hq-state-v6` workspace key and legacy Windows user-data directory remain in place so existing plans, integrations, secure tokens and media links carry forward.
+- **Creator Journeys:** track a long-form challenge across streams, hours, finished videos, shorts, competency scores and a concrete next mission.
+- **Tarkov template:** one click creates the 20-hour “The Worst PMC” experiment with the progression structure designed for the returning-player PvE series.
+- **Journey-linked streams:** stream plans can belong to a Journey, and Control Room can log failure, success, lessons and milestones against the session timeline.
+- **Video Workshop:** Videos gain a manual paper-edit workspace with premise, viewer promise, target length, style, VO gaps, storyboard beats, explicit source/timecode evidence and coverage.
+- **Evidence-first design:** storyboard beats can be marked evidence-verified. Future transcript/vision tooling is expected to propose evidence, not silently invent events.
+- **Updater replacement:** the hidden PowerShell updater has been replaced with `electron-updater`. MATHAN HQ now downloads while still open, reports progress/errors, hands installation to NSIS, and requests an automatic relaunch.
+- **Release metadata:** GitHub builds now include the installer, `latest.yml` and blockmap metadata required by the native updater.
+
+The old repository name and some internal identifiers still use `ctrl-hq` intentionally for compatibility.
+
+---
+
+## Previous release — v0.6.6 Stream Browser
+
+MATHAN HQ is a personal Windows creator workspace for stream planning, live Twitch/Streamlabs control, Spotify playback control, post-stream clip review, media linking, content production, scheduling and creator analytics.
 
 ## v0.6.6 — Stream browser
 
@@ -17,14 +39,14 @@ The Streams page now scales cleanly to large imported series such as the 48-plan
 
 ## v0.6.5 — In-app updates
 
-CTRL HQ can now update itself from private GitHub Releases.
+MATHAN HQ can now update itself from private GitHub Releases.
 
 - The installed app checks the latest `Cyvalis/ctrl-hq` release when private update access is configured.
 - Use a fine-grained GitHub token restricted to this repository with **Contents: Read-only**.
 - The token is encrypted with Electron/Windows `safeStorage` and is never written to workspace state or backups.
-- When an update is available, Settings offers an **Install** button. CTRL HQ downloads the release installer, closes, installs it silently, and reopens.
+- When an update is available, Settings offers an **Install** button. MATHAN HQ downloads the release installer, closes, installs it silently, and reopens.
 - GitHub Actions publishes each successful versioned Windows build as a Release in addition to keeping the normal Actions artifact.
-- v0.6.5 requires one final manual install; future versions can then be installed from inside CTRL HQ.
+- v0.6.5 requires one final manual install; future versions can then be installed from inside MATHAN HQ.
 
 ## v0.6.4 — Stream plan backlog
 
@@ -46,7 +68,7 @@ v0.6.3 is deliberately a **UX release**, not a feature expansion. Everything add
 
 The default interface is now **Studio**: a calmer neutral dark workspace with restrained mauve/blue channel accents.
 
-It removes most of the heavy Win95 bevels, neon framing and CRT treatment from the everyday interface while keeping enough personality that CTRL HQ does not feel like a generic dashboard template.
+It removes most of the heavy Win95 bevels, neon framing and CRT treatment from the everyday interface while keeping enough personality that MATHAN HQ does not feel like a generic dashboard template.
 
 Existing appearance options remain available in **Settings → Appearance**:
 
@@ -156,7 +178,7 @@ v0.6.3 keeps the v0.6.2 feature set intact, including:
 
 ## Upgrading from v0.6.2
 
-Do **not** uninstall CTRL HQ first.
+Do **not** uninstall MATHAN HQ first.
 
 1. Replace the files in your private GitHub repository with the contents of this release.
 2. Commit to `main`.
@@ -203,13 +225,13 @@ After GitHub builds v0.6.3:
 
 1. Confirm your existing workspace and integrations are intact.
 2. Check Home, Content, Streams, Clips, Media and Settings at normal window size.
-3. Resize CTRL HQ down until the compact navigation appears and confirm labels/content remain readable.
+3. Resize MATHAN HQ down until the compact navigation appears and confirm labels/content remain readable.
 4. Open Control Room offline and confirm Program Preview + Chat remain visible.
 5. Move between Session / Sources / Events / Ads / Music / Twitch and confirm the tray does not affect preview or chat.
 6. Start a real or test session and confirm Clip / Mark / Note / Replay still work from the new capture bar.
 7. Test Studio Mode and TAKE.
 8. Edit an active-scene Streamlabs source.
 9. Confirm chat moderation, Event Log, Ads Manager and Spotify volume still behave normally.
-10. Restart CTRL HQ and confirm window position, appearance and session recovery remain intact.
+10. Restart MATHAN HQ and confirm window position, appearance and session recovery remain intact.
 
 Treat any awkward spacing or workflow friction found during a real stream as v0.6.3.x polish rather than adding more controls to the screen.

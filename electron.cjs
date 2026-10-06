@@ -5,7 +5,11 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const SockJS = require('sockjs-client');
-const { spawn } = require('child_process');
+const { autoUpdater } = require('electron-updater');
+
+// Keep the legacy CTRL HQ user-data directory during the visible MATHAN HQ rebrand.
+// This preserves workspace state, secure tokens, logs and media references across v0.7.
+try { app.setPath('userData', path.join(app.getPath('appData'), 'CTRL HQ')); } catch {}
 
 let secureCache = null;
 let mainWindow = null;
@@ -358,45 +362,44 @@ function compareVersions(a, b) {
   return 0;
 }
 
-async function githubUpdateFetch(url, options = {}) {
-  const token = getSecureSecret('githubUpdateToken');
-  if (!token) throw new Error('GitHub update access is not configured.');
-  const headers = {
-    'Accept': 'application/vnd.github+json',
-    'Authorization': `Bearer ${token}`,
-    'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': `CTRL-HQ/${app.getVersion()}`,
-    ...(options.headers || {})
-  };
-  return fetch(url, { ...options, headers });
+function sendUpdateEvent(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updates:event', payload);
+  } catch {}
 }
 
-async function latestCtrlHqRelease() {
-  const response = await githubUpdateFetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`);
-  if (response.status === 404) throw new Error('No CTRL HQ release is available yet.');
-  if (!response.ok) throw new Error(`GitHub update check failed (${response.status}).`);
-  const release = await response.json();
-  const version = String(release.tag_name || '').replace(/^v/i, '');
-  const assets = Array.isArray(release.assets) ? release.assets : [];
-  const installer = assets.find(asset => /setup.*\.exe$/i.test(asset.name || ''))
-    || assets.find(asset => /\.exe$/i.test(asset.name || ''));
-  return { release, version, installer };
+function configureNativeUpdater() {
+  const token = getSecureSecret('githubUpdateToken');
+  if (!token) throw new Error('GitHub update access is not configured.');
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.setFeedURL({
+    provider: 'github',
+    owner: 'Cyvalis',
+    repo: 'ctrl-hq',
+    private: true,
+    token
+  });
+  return autoUpdater;
 }
 
 async function checkCtrlHqUpdate() {
   const currentVersion = app.getVersion();
   const configured = !!getSecureSecret('githubUpdateToken');
   if (!configured) return { configured: false, currentVersion, available: false };
-  const { release, version, installer } = await latestCtrlHqRelease();
-  const available = !!version && compareVersions(version, currentVersion) > 0;
+  if (!app.isPackaged) return { configured: true, currentVersion, latestVersion: currentVersion, available: false, development: true };
+
+  const updater = configureNativeUpdater();
+  const result = await updater.checkForUpdates();
+  const latestVersion = String(result?.updateInfo?.version || currentVersion).replace(/^v/i, '');
   return {
     configured: true,
     currentVersion,
-    latestVersion: version || currentVersion,
-    available,
-    publishedAt: release.published_at || '',
-    releaseUrl: release.html_url || '',
-    installer: installer ? { id: installer.id, name: installer.name, size: installer.size || 0 } : null
+    latestVersion,
+    available: compareVersions(latestVersion, currentVersion) > 0,
+    publishedAt: result?.updateInfo?.releaseDate || '',
+    releaseName: result?.updateInfo?.releaseName || ''
   };
 }
 
@@ -404,57 +407,68 @@ async function configureCtrlHqUpdates(token) {
   const value = String(token || '').trim();
   if (!value) {
     setSecureSecret('githubUpdateToken', '');
-    return { configured: false, currentVersion: app.getVersion() };
+    return { configured: false, currentVersion: app.getVersion(), available: false };
   }
   const response = await fetch(`https://api.github.com/repos/${UPDATE_REPO}`, {
     headers: {
       'Accept': 'application/vnd.github+json',
       'Authorization': `Bearer ${value}`,
       'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': `CTRL-HQ/${app.getVersion()}`
+      'User-Agent': `MATHAN-HQ/${app.getVersion()}`
     }
   });
-  if (!response.ok) throw new Error('GitHub token could not read the private CTRL HQ repository. Give it read-only Contents access to Cyvalis/ctrl-hq.');
+  if (!response.ok) throw new Error('GitHub token could not read the private MATHAN HQ repository. Give it read-only Contents access to Cyvalis/ctrl-hq.');
   setSecureSecret('githubUpdateToken', value);
   appendLog('info', 'Private GitHub update access configured');
-  return { configured: true, currentVersion: app.getVersion() };
+  return { configured: true, currentVersion: app.getVersion(), available: false };
 }
 
-async function downloadCtrlHqInstaller(assetId, version) {
-  const { release, installer } = await latestCtrlHqRelease();
-  if (!installer || String(installer.id) !== String(assetId)) throw new Error('The selected update installer is no longer the latest release asset.');
-  const response = await githubUpdateFetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/assets/${installer.id}`, {
-    headers: { 'Accept': 'application/octet-stream' }
-  });
-  if (!response.ok) throw new Error(`Could not download CTRL HQ update (${response.status}).`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length) throw new Error('The downloaded update was empty.');
-  const safeVersion = String(version || release.tag_name || 'update').replace(/[^0-9A-Za-z._-]/g, '-');
-  const filePath = path.join(app.getPath('temp'), `CTRL-HQ-Update-${safeVersion}.exe`);
-  fs.writeFileSync(filePath, bytes);
-  appendLog('info', 'CTRL HQ update downloaded', { version: safeVersion, bytes: bytes.length });
-  return filePath;
-}
-
-function psQuote(value) {
-  return String(value || '').replace(/'/g, "''");
-}
-
-async function installCtrlHqUpdate(assetId, version) {
+async function installCtrlHqUpdate(version) {
   if (process.platform !== 'win32') throw new Error('Automatic installation is currently supported on Windows only.');
-  const filePath = await downloadCtrlHqInstaller(assetId, version);
-  const currentExe = process.execPath;
-  const script = `Start-Sleep -Milliseconds 1200; Start-Process -FilePath '${psQuote(filePath)}' -ArgumentList '/S' -Wait; Start-Sleep -Milliseconds 500; Start-Process -FilePath '${psQuote(currentExe)}'`;
-  const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', script], {
-    detached: true,
-    windowsHide: true,
-    stdio: 'ignore'
-  });
-  child.unref();
-  appendLog('info', 'CTRL HQ update installation scheduled', { version: String(version || '') });
-  setTimeout(() => app.quit(), 250);
-  return true;
+  if (!app.isPackaged) throw new Error('Automatic updates are only available in the installed Windows build.');
+
+  const updater = configureNativeUpdater();
+  const check = await updater.checkForUpdates();
+  const latestVersion = String(check?.updateInfo?.version || '').replace(/^v/i, '');
+  if (!latestVersion || compareVersions(latestVersion, app.getVersion()) <= 0) {
+    throw new Error('No newer MATHAN HQ release is available.');
+  }
+  if (version && compareVersions(latestVersion, version) !== 0) {
+    throw new Error(`The available release changed from v${version} to v${latestVersion}. Check for updates again.`);
+  }
+
+  appendLog('info', 'MATHAN HQ update download started', { version: latestVersion });
+  sendUpdateEvent({ type: 'download-started', version: latestVersion });
+  await updater.downloadUpdate();
+  appendLog('info', 'MATHAN HQ update downloaded and ready to install', { version: latestVersion });
+  sendUpdateEvent({ type: 'downloaded', version: latestVersion });
+
+  // Give the renderer time to paint the final state before electron-updater owns
+  // the shutdown/install/relaunch sequence. runAfter=true asks NSIS to reopen the app.
+  setTimeout(() => {
+    try {
+      appendLog('info', 'MATHAN HQ update handoff to NSIS', { version: latestVersion });
+      updater.quitAndInstall(false, true);
+    } catch (error) {
+      appendLog('error', 'MATHAN HQ update handoff failed', { message: error?.message });
+      sendUpdateEvent({ type: 'error', message: error?.message || 'Update installation failed.' });
+    }
+  }, 900);
+  return { ready: true, version: latestVersion };
 }
+
+autoUpdater.on('download-progress', progress => {
+  sendUpdateEvent({
+    type: 'progress',
+    percent: Math.max(0, Math.min(100, Number(progress?.percent || 0))),
+    transferred: Number(progress?.transferred || 0),
+    total: Number(progress?.total || 0)
+  });
+});
+autoUpdater.on('error', error => {
+  appendLog('error', 'MATHAN HQ updater error', { message: error?.message, stack: error?.stack });
+  sendUpdateEvent({ type: 'error', message: error?.message || 'Update failed.' });
+});
 
 class StreamlabsBridge {
   constructor() {
@@ -958,7 +972,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 620,
     backgroundColor: '#171025',
-    title: 'CTRL HQ',
+    title: 'MATHAN HQ',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -974,7 +988,7 @@ function createWindow() {
   win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   win.webContents.on('render-process-gone', (_event, details) => appendLog('error', 'Renderer process exited unexpectedly', details));
   win.webContents.on('did-fail-load', (_event, code, description, url) => appendLog('error', 'Renderer failed to load', { code, description, url }));
-  appendLog('info', `CTRL HQ ${app.getVersion()} window created`);
+  appendLog('info', `MATHAN HQ ${app.getVersion()} window created`);
   win.loadFile(path.join(__dirname, 'CTRL-HQ-Preview.html'));
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -1030,7 +1044,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('updates:configure', async (_event, token) => configureCtrlHqUpdates(token));
   ipcMain.handle('updates:check', async () => checkCtrlHqUpdate());
-  ipcMain.handle('updates:install', async (_event, { assetId, version }) => installCtrlHqUpdate(assetId, version));
+  ipcMain.handle('updates:install', async (_event, { version }) => installCtrlHqUpdate(version));
 
   ipcMain.handle('native:secret:get', (_event, key) => {
     const allowed = new Set(['obsPassword', 'youtubeApiKey']);
