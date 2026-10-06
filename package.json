@@ -1,8 +1,8 @@
 {
   "name": "ctrl-hq",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "private": true,
-  "description": "Personal desktop creator control centre",
+  "description": "JackMathan creator studio for streaming, content production, creator journeys and media workflows",
   "main": "electron.cjs",
   "scripts": {
     "start": "electron .",
@@ -11,7 +11,8 @@
     "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
-    "sockjs-client": "1.6.1"
+    "sockjs-client": "1.6.1",
+    "electron-updater": "6.8.9"
   },
   "devDependencies": {
     "electron": "44.4.5",
@@ -19,7 +20,7 @@
   },
   "build": {
     "appId": "uk.ctrlbxt.ctrlhq",
-    "productName": "CTRL HQ",
+    "productName": "MATHAN HQ",
     "files": [
       "CTRL-HQ-Preview.html",
       "electron.cjs",
@@ -33,6 +34,16 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
-    }
+    },
+    "artifactName": "MATHAN-HQ-Setup-${version}.${ext}",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Cyvalis",
+        "repo": "ctrl-hq",
+        "private": true,
+        "releaseType": "release"
+      }
+    ]
   }
 }
