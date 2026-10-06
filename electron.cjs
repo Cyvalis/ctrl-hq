@@ -9,7 +9,10 @@ const { autoUpdater } = require('electron-updater');
 
 // Keep the legacy CTRL HQ user-data directory during the visible MATHAN HQ rebrand.
 // This preserves workspace state, secure tokens, logs and media references across v0.7.
-try { app.setPath('userData', path.join(app.getPath('appData'), 'CTRL HQ')); } catch {}
+// v0.6.x used Electron's default profile path derived from package name "ctrl-hq".
+ // Keep that exact directory after the visible MATHAN HQ rebrand so Chromium
+ // localStorage and ctrl-hq-secure.json continue to load in-place.
+try { app.setPath('userData', path.join(app.getPath('appData'), 'ctrl-hq')); } catch {}
 
 let secureCache = null;
 let mainWindow = null;
