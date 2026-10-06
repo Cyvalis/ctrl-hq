@@ -12,7 +12,12 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     status: () => ipcRenderer.invoke('updates:status'),
     configure: (token) => ipcRenderer.invoke('updates:configure', token),
     check: () => ipcRenderer.invoke('updates:check'),
-    install: (assetId, version) => ipcRenderer.invoke('updates:install', { assetId, version })
+    install: (version) => ipcRenderer.invoke('updates:install', { version }),
+    onEvent: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('updates:event', handler);
+      return () => ipcRenderer.removeListener('updates:event', handler);
+    }
   },
   secrets: {
     get: (key) => ipcRenderer.invoke('native:secret:get', key),
