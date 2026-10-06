@@ -62,7 +62,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.7.0');
+  assert.equal(pkg.version, '0.7.1');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -115,7 +115,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.7.0');
+  assert.equal(payload.appVersion, '0.7.1');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -509,7 +509,8 @@ test('Video Workshop is evidence-first and stores a manual storyboard before AI 
 test('MATHAN HQ rebrand preserves legacy workspace identifiers for migration safety', () => {
   assert.equal(pkg.build.productName, 'MATHAN HQ');
   assert.equal(pkg.build.appId, 'uk.ctrlbxt.ctrlhq');
-  assert.match(electron, /app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'CTRL HQ'\)\)/);
+  assert.match(electron, /app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'ctrl-hq'\)\)/);
+  assert.doesNotMatch(electron, /app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'CTRL HQ'\)\)/);
   assert.match(html, /const KEY='ctrl-hq-state-v6'/);
   assert.match(html, /MATHAN HQ/);
   assert.doesNotMatch(html, />CTRL HQ</);
