@@ -62,7 +62,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.7.2');
+  assert.equal(pkg.version, '0.8.0');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -84,7 +84,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, 8);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -115,7 +115,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.7.2');
+  assert.equal(payload.appVersion, '0.8.0');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -220,7 +220,7 @@ test('legacy appearance preferences migrate into the single MATHAN HQ identity',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 7);
+  assert.equal(data.version, 8);
   assert.deepEqual(data.appearance, { theme:'mathan', scale:1.2 });
   assert.match(html, /html\[data-theme="mathan"\]/);
   assert.match(html, /JACKMATHAN CREATOR STUDIO/);
@@ -317,7 +317,7 @@ test('system health and UI navigation state are part of the migrated workspace',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 7);
+  assert.equal(data.version, 8);
   assert.equal(data.ui.lastView, 'settings');
   assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
   assert.match(html, /System status/);
@@ -355,7 +355,7 @@ test('Spotify settings migrate into v0.6 without placing OAuth tokens in workspa
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 7);
+  assert.equal(data.version, 8);
   assert.equal(data.integrations.spotify.clientId, 'spotify-client');
   assert.equal(data.integrations.spotify.deviceId, 'device-1');
   assert.equal(data.integrations.spotify.accessToken, undefined);
@@ -468,7 +468,7 @@ test('Streamlabs source list is scoped to the active scene and visibility is sce
 test('v0.7 MATHAN HQ identity is the default and retires legacy selectable themes', () => {
   const ctx = runtime();
   const fresh = JSON.parse(vm.runInContext(`JSON.stringify(seedState())`, ctx));
-  assert.equal(fresh.version, 7);
+  assert.equal(fresh.version, 8);
   assert.equal(fresh.appearance.theme, 'mathan');
   assert.equal(fresh.ui.controlRoomTab, 'session');
   const migrated = JSON.parse(vm.runInContext(`JSON.stringify(migrate({version:6.1,appearance:{theme:'cave95',scale:1.1},items:[],streams:[],assets:[]}))`, ctx));
@@ -497,7 +497,7 @@ test('Creator Journeys survive migration and can link streams to a longer arc', 
     streams:[{id:'s1',title:'Learn Customs',journeyId:'j1',status:'Planned',goals:[],moments:[],sessionEvents:[{id:'e1',kind:'Lesson',label:'Stop re-peeking',offsetSeconds:10}]}]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 7);
+  assert.equal(data.version, 8);
   assert.equal(data.journeys[0].title, 'The Worst PMC');
   assert.equal(data.streams[0].journeyId, 'j1');
   assert.equal(data.streams[0].sessionEvents[0].kind, 'Lesson');
@@ -524,6 +524,56 @@ test('MATHAN HQ rebrand preserves legacy workspace identifiers for migration saf
   assert.match(html, /const KEY='ctrl-hq-state-v6'/);
   assert.match(html, /MATHAN HQ/);
   assert.doesNotMatch(html, />CTRL HQ</);
+});
+
+test('v0.8 migrates completed sessions into the Session to Story model', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`JSON.stringify(migrate({
+    version:7,
+    items:[],assets:[],
+    streams:[{
+      id:'s1',title:'Tarkov baseline',status:'Completed',
+      goals:['Survive'],completedGoals:['Survive'],moments:[{id:'m1',kind:'Moment',label:'First extract',offsetSeconds:120}],
+      sessionEvents:[{id:'e1',kind:'Success / Extract',label:'Extracted',offsetSeconds:125}]
+    }]
+  }))`, ctx);
+  const data=JSON.parse(raw),s=data.streams[0];
+  assert.equal(data.version,8);
+  assert.equal(s.recordingAssetId,'');
+  assert.equal(s.recordingSessionZeroSeconds,0);
+  assert.deepEqual(s.storyHarvest,{});
+  assert.equal(s.sessionEvents.length,1);
+});
+
+test('Session to Story exposes recording calibration and trusted evidence harvesting', () => {
+  assert.match(html,/id="storyLabModal"/);
+  assert.match(html,/Session → Story/);
+  assert.match(html,/function openStoryLab\(/);
+  assert.match(html,/function storyEvidenceItems\(/);
+  assert.match(html,/function setStorySessionZero\(/);
+  assert.match(html,/recordingSessionZeroSeconds/);
+  assert.match(html,/Keep','Maybe','Ignore/);
+  assert.match(html,/Add all Keep/);
+  assert.match(html,/Completed objective/);
+});
+
+test('verified Story Harvest evidence remains traceable inside Video Workshop', () => {
+  assert.match(html,/function addEvidenceToVideo\(/);
+  assert.match(html,/sourceStreamId:s\.id/);
+  assert.match(html,/sourceEvidenceKey:key/);
+  assert.match(html,/sourceInSeconds:range\.inSeconds/);
+  assert.match(html,/sourceOutSeconds:range\.outSeconds/);
+  assert.match(html,/verified:true/);
+  assert.match(html,/Review source/);
+  assert.match(html,/function openBeatSource\(/);
+  assert.match(html,/function storyboardRuntime\(/);
+  assert.match(html,/Verified sourced runtime/);
+});
+
+test('Video Workshop supports paper-edit beat ordering in v0.8', () => {
+  assert.match(html,/function moveWorkshopBeat\(/);
+  assert.match(html,/moveWorkshopBeat\('\$\{b\.id\}',-1\)/);
+  assert.match(html,/moveWorkshopBeat\('\$\{b\.id\}',1\)/);
 });
 
 test('Chat moderation clearly distinguishes broadcaster messages from viewer moderation', () => {
