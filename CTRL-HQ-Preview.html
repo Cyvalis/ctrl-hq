@@ -391,7 +391,7 @@ html[data-theme="mathan"] .logo:before{left:4px}html[data-theme="mathan"] .logo:
 </section>
 <section class="story-evidence-panel">
 <div class="panel-top"><div><div class="eyebrow">Story Harvest</div><h3>Turn what actually happened into usable story material.</h3></div><span class="pill" id="storyHarvestCount">0 KEEP</span></div>
-<div class="story-target-row"><label><span>Send evidence to video</span><select id="storyVideoTarget" onchange="storyTargetVideoId=this.value;renderStoryEvidence()"></select></label><button class="secondary" onclick="createStoryVideo()">＋ New video</button><button class="primary" id="storyOpenWorkshop" onclick="openStoryTargetWorkshop()">Open Workshop</button></div>
+<div class="story-target-row"><label><span>Send evidence to video</span><select id="storyVideoTarget" onchange="storyTargetVideoId=this.value;renderStoryEvidence()"></select></label><button class="secondary" onclick="createStoryVideo()">＋ New video</button><button class="secondary" onclick="addAllKeptEvidence()">Add all Keep</button><button class="primary" id="storyOpenWorkshop" onclick="openStoryTargetWorkshop()">Open Workshop</button></div>
 <div class="story-evidence-list" id="storyEvidenceList"></div>
 </section>
 </div>
@@ -979,6 +979,9 @@ function setStoryDecision(key,status){
 function setStoryRole(key,role){
   let s=storyStream();if(!s)return;s.storyHarvest=s.storyHarvest||{};s.storyHarvest[key]={...storyHarvestRecord(s,key),role};save(false);renderStoryEvidence();
 }
+function setStoryNote(key,note){
+  let s=storyStream();if(!s)return;s.storyHarvest=s.storyHarvest||{};s.storyHarvest[key]={...storyHarvestRecord(s,key),notes:String(note||'')};save(false);
+}
 function seekStoryEvidence(key,play=false){
   let s=storyStream(),e=storyEvidenceByKey(s,key),video=document.querySelector('#storyVideo');if(!s||!e)return;
   storyEvidenceKey=key;let range=storyRangeFor(s,e),target=range.inSeconds??storyMediaTime(s,e);
@@ -1003,7 +1006,7 @@ function renderStoryEvidence(){
   if(!rows.length){el.innerHTML='<div class="clip-empty"><strong>No evidence captured yet.</strong><span class="muted">Use Clip, Mark, Note or Journey events during a tracked stream. Completed objectives also appear here.</span></div>';return}
   el.innerHTML=rows.map(e=>{
     let r=storyHarvestRecord(s,e.key),status=r.status||'Unreviewed',role=r.role||inferStoryRole(e),range=storyRangeFor(s,e),hasTime=e.offsetSeconds!=null,active=e.key===storyEvidenceKey,target=state.items.find(i=>i.id===storyTargetVideoId),already=!!target?.workshop?.beats?.some(b=>b.sourceStreamId===s.id&&b.sourceEvidenceKey===e.key);
-    return `<article class="story-evidence ${active?'active':''}"><div class="story-evidence-top"><div class="story-time">${hasTime?fmtElapsed(e.offsetSeconds):'—'}<small>${esc(e.kind)}</small></div><div><h4>${esc(e.label)}</h4><span class="story-source-badge">✓ ${esc(e.source)} · trusted</span></div><div class="story-decision">${['Keep','Maybe','Ignore'].map(x=>`<button class="${status===x?'active':''}" onclick="setStoryDecision('${esc(e.key)}','${x}')">${x}</button>`).join('')}</div></div><div class="story-evidence-tools"><select onchange="setStoryRole('${esc(e.key)}',this.value)">${STORY_ROLES.map(x=>`<option ${role===x?'selected':''}>${x}</option>`).join('')}</select><div class="story-range">${hasTime?`<button onclick="seekStoryEvidence('${esc(e.key)}')">▶ ${fmtElapsed(storyMediaTime(s,e))}</button><span>IN <b>${range.inSeconds==null?'—':fmtElapsed(range.inSeconds)}</b></span><button onclick="setStoryRangePoint('${esc(e.key)}','in')">Set</button><span>OUT <b>${range.outSeconds==null?'—':fmtElapsed(range.outSeconds)}</b></span><button onclick="setStoryRangePoint('${esc(e.key)}','out')">Set</button>`:'<span>No timestamp — useful as story context, not a seek point.</span>'}</div><div class="story-evidence-actions"><button class="${already?'ghost':'primary'}" onclick="addEvidenceToVideo('${esc(e.key)}')">${already?'Added ✓':'Add to video'}</button></div></div></article>`;
+    return `<article class="story-evidence ${active?'active':''}"><div class="story-evidence-top"><div class="story-time">${hasTime?fmtElapsed(e.offsetSeconds):'—'}<small>${esc(e.kind)}</small></div><div><h4>${esc(e.label)}</h4><span class="story-source-badge">✓ ${esc(e.source)} · trusted</span></div><div class="story-decision">${['Keep','Maybe','Ignore'].map(x=>`<button class="${status===x?'active':''}" onclick="setStoryDecision('${esc(e.key)}','${x}')">${x}</button>`).join('')}</div></div><div class="story-evidence-tools"><select onchange="setStoryRole('${esc(e.key)}',this.value)">${STORY_ROLES.map(x=>`<option ${role===x?'selected':''}>${x}</option>`).join('')}</select><div class="story-range">${hasTime?`<button onclick="seekStoryEvidence('${esc(e.key)}')">▶ ${fmtElapsed(storyMediaTime(s,e))}</button><span>IN <b>${range.inSeconds==null?'—':fmtElapsed(range.inSeconds)}</b></span><button onclick="setStoryRangePoint('${esc(e.key)}','in')">Set</button><span>OUT <b>${range.outSeconds==null?'—':fmtElapsed(range.outSeconds)}</b></span><button onclick="setStoryRangePoint('${esc(e.key)}','out')">Set</button>`:'<span>No timestamp — useful as story context, not a seek point.</span>'}</div><div class="story-evidence-actions"><button class="${already?'ghost':'primary'}" onclick="addEvidenceToVideo('${esc(e.key)}')">${already?'Added ✓':'Add to video'}</button></div><input class="span3" value="${esc(r.notes||'')}" placeholder="Story note / why this matters…" onchange="setStoryNote('${esc(e.key)}',this.value)" /></div></article>`;
   }).join('');
 }
 function createStoryVideo(){
@@ -1020,6 +1023,13 @@ function addEvidenceToVideo(key){
   target.assetIds=[...new Set([...(target.assetIds||[]),...(asset?[asset.id]:[])])];if(asset)setItemAssetLinks(target.id,target.assetIds);
   s.storyHarvest=s.storyHarvest||{};s.storyHarvest[key]={...rec,status:rec.status||'Keep',role,videoItemIds:[...new Set([...(rec.videoItemIds||[]),target.id])]};
   target.updatedAt=new Date().toISOString();save(false);renderStoryEvidence();toast('Verified evidence added to Video Workshop');
+}
+function addAllKeptEvidence(){
+  let s=storyStream();if(!s)return;let kept=storyEvidenceItems(s).filter(e=>storyHarvestRecord(s,e.key).status==='Keep');if(!kept.length)return toast('Mark some evidence as Keep first.');
+  if(!storyTargetVideoId)createStoryVideo();
+  let target=state.items.find(i=>i.id===storyTargetVideoId);let before=target?.workshop?.beats?.length||0;
+  for(let e of kept){let exists=target?.workshop?.beats?.some(b=>b.sourceStreamId===s.id&&b.sourceEvidenceKey===e.key);if(!exists)addEvidenceToVideo(e.key)}
+  let added=(target?.workshop?.beats?.length||0)-before;renderStoryEvidence();toast(added?`${added} kept moment${added===1?'':'s'} added`:'All kept evidence is already in the video');
 }
 function openStoryTargetWorkshop(){
   let id=storyTargetVideoId;if(!id)return toast('Choose or create a video first');closeStoryLab();openVideoWorkshop(id);
