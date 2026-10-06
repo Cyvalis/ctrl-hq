@@ -46,7 +46,7 @@ jobs:
       - name: Build MATHAN HQ
         run: npx electron-builder --win nsis --publish never
         env:
-         CSC_IDENTITY_AUTO_DISCOVERY: false
+          CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Read app version
         shell: pwsh
@@ -65,10 +65,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "MATHAN HQ $tag" --notes "Automated Windows build for MATHAN HQ $tag."
           }
-          Get-ChildItem dist -File | Where-Object {
-            $_.Name -match '\\.(exe|yml|blockmap)
 
-      - name: Upload Windows installer
+          Get-ChildItem dist -File | Where-Object {
+            $_.Name -match '\.(exe|yml|blockmap)$'
+          } | ForEach-Object {
+            gh release upload $tag $_.FullName --repo "${{ github.repository }}" --clobber
+          }
+
+      - name: Upload Windows build
         uses: actions/upload-artifact@v7
         with:
           name: MATHAN-HQ-Windows-${{ github.run_number }}
@@ -76,17 +80,5 @@ jobs:
             dist/*.exe
             dist/*.yml
             dist/*.blockmap
-          if-no-files-found: error
-          retention-days: 30
-
-          } | ForEach-Object {
-            gh release upload $tag $_.FullName --repo "${{ github.repository }}" --clobber
-          }
-
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v7
-        with:
-          name: CTRL-HQ-Windows-${{ github.run_number }}
-          path: dist/*.exe
           if-no-files-found: error
           retention-days: 30
