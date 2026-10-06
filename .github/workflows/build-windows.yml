@@ -1,4 +1,4 @@
-name: Build CTRL HQ for Windows
+name: Build MATHAN HQ for Windows
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Download CTRL HQ source
+      - name: Download MATHAN HQ source
         uses: actions/checkout@v7
 
       - name: Set up Node.js
@@ -33,13 +33,13 @@ jobs:
           npm config set fetch-retry-mintimeout 20000
           npm config set fetch-retry-maxtimeout 120000
 
-      - name: Install CTRL HQ dependencies
+      - name: Install MATHAN HQ dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Test CTRL HQ
+      - name: Test MATHAN HQ
         run: npm test
 
-      - name: Build CTRL HQ
+      - name: Build MATHAN HQ
         run: npx electron-builder --win nsis --publish never
         env:
          CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -58,9 +58,23 @@ jobs:
           $tag = "v$env:APP_VERSION"
           gh release view $tag --repo "${{ github.repository }}" *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "CTRL HQ $tag" --notes "Automated Windows build for CTRL HQ $tag."
+            gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "MATHAN HQ $tag" --notes "Automated Windows build for MATHAN HQ $tag."
           }
-          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+          Get-ChildItem dist -File | Where-Object {
+            $_.Name -match '\\.(exe|yml|blockmap)
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: MATHAN-HQ-Windows-${{ github.run_number }}
+          path: |
+            dist/*.exe
+            dist/*.yml
+            dist/*.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+          } | ForEach-Object {
             gh release upload $tag $_.FullName --repo "${{ github.repository }}" --clobber
           }
 
