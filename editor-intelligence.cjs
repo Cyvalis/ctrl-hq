@@ -307,6 +307,7 @@ function createEditorIntelligence(deps){
         vision:clean(direction.vision,3500),tone:clean(direction.tone,180),
         pacing:clean(direction.pacing,160),avoid:clean(direction.avoid,1200)})+
       '\nCREATOR REQUEST '+clean(input.message||'Identify the strongest voiceover and editing opportunities.',1700)+
+      '\nRECENT DIRECTOR CHAT '+clean(JSON.stringify((Array.isArray(input.history)?input.history:[]).slice(-8)),3000)+
       '\nSTORY BRIEF '+clean(input.brief,5000)+
       '\nSTYLE REFERENCES '+clean(JSON.stringify(input.references||[]),4000)+
       '\nEDIT DECISIONS '+JSON.stringify(clips);
