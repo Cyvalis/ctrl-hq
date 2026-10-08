@@ -1,3 +1,19 @@
+# MATHAN HQ v0.10.3 — AI Assemble All Found Clips
+
+A one-click paper-edit assembly action is now available in **Stories → Edit Studio → Find clips** and in the timeline toolbar.
+
+- Uses all distinct source-backed candidates discovered for this video from its footage scans, indexed library footage and its existing shortlists.
+- Sends their source-backed descriptions and the project's premise, Journey and creative direction to the **chosen AI provider** (Ollama by default). It **does not** analyse previously unindexed video just by clicking Assemble; run Visual Skim and optional transcript analysis first.
+- The AI places candidates into a coherent narrative arc: **Hook → Setup → Complication → Escalation → Payoff → Outro**. For large clip sets, the model is asked to position clips in groups, then all groups are merged by narrative stage. It never invents additional moments; IDs returned by the model are validated against the real candidate index, and model omissions are still included.
+- All usable candidates are placed **sequentially** across the existing V1/V2/A1 tracks. B-roll is identified as such, not turned into narration. Audio/graphics are still edited in Resolve; this is a paper edit, not a composite renderer.
+- **Source IN** is advanced by up to one second, and **Source OUT** shortened by up to one second. Very short review windows retain at least 0.5 seconds and may be trimmed less.
+- This action creates a **new timeline draft**. Before replacing the visible edit, the prior timeline, storyboard beats and associated media links are saved (last three versions) in the project. **Restore previous** and session Undo are available. The original recorded files are never modified.
+- No saved timeline is replaced when the AI call fails or a plan is invalid. Progress and errors appear in the existing Edit Studio status strip.
+- AI choices and clip positions should be reviewed manually: automatic ordering is a story hypothesis, not confirmation of the events inside the footage.
+- The local Ollama setting is respected, and there is no silent paid API fallback.
+
+---
+
 # MATHAN HQ v0.10.2 — Visual Skim visibility and diagnostics
 
 This maintenance release addresses the case where Visual Skim activates the PC briefly without showing an outcome.

@@ -190,6 +190,69 @@ function createEditorIntelligence(deps){
       .sort((a,b)=>b.score-a.score).slice(0,20);
     return{matches,analyzedCandidates:entries.length,reviewRequired:true,model};
   }
+  async function planAssembly(input={}){
+    const entries=(Array.isArray(input.candidates)?input.candidates:[])
+      .filter(x=>x&&typeof x.id==='string'&&x.id&&typeof x.assetId==='string'&&x.assetId)
+      .map(x=>({id:clean(x.id,140),assetId:clean(x.assetId,140),asset:clean(x.asset,110),
+        title:clean(x.title,165),description:clean(x.text||x.reason||x.why,250),
+        role:clean(x.role,45),start:Number(x.start),end:Number(x.end)}))
+      .filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end>x.start);
+    if(!entries.length)throw new Error('No indexed footage candidates available to assemble.');
+    if(entries.length>600)throw new Error('More than 600 clips are indexed; narrow the footage pool before creating one draft.');
+    const ids=new Set();
+    for(const x of entries){
+      if(ids.has(x.id))throw new Error('Duplicate candidate IDs: refresh footage indexes before auto-assembly.');
+      ids.add(x.id);
+    }
+    const orderedStages=['Hook','Setup','Complication','Escalation','Payoff','Outro'];
+    const stageIndex=s=>Math.max(0,orderedStages.indexOf(s));
+    const result=[];
+    const batches=[];
+    const batchSize=24;
+    for(let i=0;i<entries.length;i+=batchSize)batches.push(entries.slice(i,i+batchSize));
+    for(let i=0;i<batches.length;i++){
+      sendAiEvent({operation:'auto-assembly',phase:'plan',progress:Math.round(i/batches.length*88),
+        message:'Structuring discovered clips with AI: group '+(i+1)+'/'+batches.length+'…'});
+      const batch=batches[i];
+      const answer=await jsonIdea(
+        'You are a narrative film editor drafting a PAPER EDIT from real indexed moments. '+
+        'Every supplied clip must remain in the edit. Choose each clip\'s most logical story stage and position. '+
+        'Stages MUST be one of Hook, Setup, Complication, Escalation, Payoff, Outro. '+
+        'Return ONLY JSON {"placements":[{"id":"supplied exact ID","stage":"Setup","position":35,"reason":"short edit purpose"}]}. '+
+        'Include every supplied clip ID exactly once, and use position 0-100 within its story stage. '+
+        'Do not invent events, audio, visual content or clip IDs. Use only the given descriptions and the creative brief. '+
+        'Prefer a strong opening, context before complications, escalation and payoff, and vary the tempo. '+
+        'You may use the same stage for multiple moments. No deletions. '+
+        'VIDEO CONCEPT '+clean(input.brief,4200)+
+        '. JOURNEY CONTEXT '+clean(input.journey,1200)+
+        '. CLIPS '+JSON.stringify(batch)
+      );
+      const allowed=new Set(batch.map(x=>x.id)),seen=new Set();
+      for(const item of Array.isArray(answer.placements)?answer.placements:[]){
+        if(!item||!allowed.has(item.id)||seen.has(item.id))continue;
+        seen.add(item.id);
+        const stage=orderedStages.includes(item.stage)?item.stage:'Complication';
+        result.push({id:item.id,stage,position:bounded(item.position,0,100),
+          reason:clean(item.reason,190)});
+      }
+      if(!seen.size)throw new Error('The AI model returned no usable story placements for group '+(i+1)+'. Select a stronger instruction-tuned text model in Settings and try again. No edit has been changed.');
+      // Ollama may omit a few IDs. Include them without making up a clip.
+      for(const item of batch)if(!seen.has(item.id))result.push({
+        id:item.id,stage:'Complication',position:50,
+        reason:'Placement not returned by AI; included for complete footage coverage.'
+      });
+    }
+    const byId=new Map(entries.map(e=>[e.id,e]));
+    const arranged=result.sort((a,b)=>stageIndex(a.stage)-stageIndex(b.stage)||
+      a.position-b.position||
+      (byId.get(a.id)?.start||0)-(byId.get(b.id)?.start||0));
+    sendAiEvent({operation:'auto-assembly',phase:'done',progress:100,
+      message:'Planned an order for all '+arranged.length+' found clips.'});
+    return{order:arranged.map(p=>p.id),
+      annotations:Object.fromEntries(arranged.map(p=>[p.id,{stage:p.stage,reason:p.reason}])),
+      clipCount:arranged.length,approach:'Chronological escalation across AI-assigned narrative stages',
+      requiresReview:true};
+  }
   async function critiqueTimeline(input={}){
     const clips=(Array.isArray(input.clips)?input.clips:[]).slice(0,170)
       .map(c=>({id:clean(c.id,100),track:clean(c.track,10),timelineStart:bounded(c.timelineStart,0,100000),
@@ -216,6 +279,6 @@ function createEditorIntelligence(deps){
       strengths:(Array.isArray(answer.strengths)?answer.strengths:[]).slice(0,10).map(x=>clean(x,360)),
       analyzedClipCount:clips.length,at:new Date().toISOString(),reviewRequired:true,model};
   }
-  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates,critiqueTimeline};
+  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates,critiqueTimeline,planAssembly};
 }
 module.exports={createEditorIntelligence};

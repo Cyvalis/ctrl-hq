@@ -113,7 +113,9 @@ function editOpen(id){
  scanState=null;
  if(unsubscribeAiEvents){unsubscribeAiEvents();unsubscribeAiEvents=null}
  if(window.ctrlhq?.ai?.onEvent)unsubscribeAiEvents=window.ctrlhq.ai.onEvent(ev=>{
-   if(!scanState||ev?.operation!=='editor-scan'||ev.assetId!==scanState.assetId)return;
+   if(!scanState||!['editor-scan','auto-assembly'].includes(ev?.operation))return;
+   if((scanState.operation||'editor-scan')!==ev.operation)return;
+   if(ev.operation==='editor-scan'&&ev.assetId!==scanState.assetId)return;
    scanState.progress=Math.min(100,Math.max(0,Number(ev.progress)||0));
    scanState.message=String(ev.message||'Working…');
    if(ev.phase==='error'){scanState.kind='error';scanState.active=false}
@@ -158,6 +160,8 @@ function renderShell(){
  '<div class="ed-timeline"><div class="ed-timeline-tools"><strong>Timeline</strong>'+
  '<button onclick="MathanEdit.undo()" title="Undo Ctrl+Z">↶</button><button onclick="MathanEdit.redo()" title="Redo Ctrl+Shift+Z">↷</button>'+
  '<button onclick="MathanEdit.split()" title="Split selected clip at playhead">Split</button><button onclick="MathanEdit.remove()" title="Remove selected clip">Delete</button>'+
+ '<button class="ed-assemble-action" onclick="MathanEdit.assembleAll()" '+(busy?'disabled':'')+' title="AI creates a new timeline draft from all found footage">AI assemble all</button>'+
+ '<button id="edRestoreAssembly" onclick="MathanEdit.restoreAssembly()" '+(ed.assemblyBackups?.length?'':'disabled')+' title="Return to the last saved cut">Restore previous</button>'+
  '<label><input type="checkbox" '+(ed.snap?'checked':'')+' onchange="MathanEdit.snap(this.checked)"/>Snap</label>'+
  '<span class="spacer"></span><label>Zoom <input type="range" min="3" max="45" step="1" value="'+ed.zoom+'" oninput="MathanEdit.zoom(this.value)"/></label>'+
  '<select id="edFPS" onchange="MathanEdit.fps(this.value)">'+[24,25,30,60].map(f=>'<option value="'+f+'" '+(ed.fps===f?'selected':'')+'>'+f+' FPS</option>').join('')+'</select></div>'+
@@ -373,6 +377,9 @@ function renderMatches(el){
  const ed=editor();
  let h='<h4>Footage search & shortlist</h4><p>Index existing transcript and visual candidates, then ask AI which fit your project. You review the returned timestamps.</p>'+
  '<label>What are you looking for?<textarea id="edQuery" placeholder="A genuine turning point where I stop panicking…">'+safe(ed.query||'')+'</textarea></label>'+
+ '<div class="ed-auto-assemble"><button class="ed-button accent" onclick="MathanEdit.assembleAll()" '+(busy?'disabled':'')+'>Assemble all found clips ('+collectAssemblyCandidates().length+')</button>'+
+ '<small>AI sorts every discovered review window into a story arc and trims up to 1 second off each end. Creates a draft; your current cut is saved for restoration.</small>'+
+ (ed.assemblyBackups?.length?'<button class="ed-button" onclick="MathanEdit.restoreAssembly()">Restore previous edit ('+ed.assemblyBackups.length+')</button>':'')+'</div>'+
  '<div class="ed-ai-actions"><button class="ed-button accent" onclick="MathanEdit.find()" '+(busy?'disabled':'')+'>Match footage</button>'+
  '<button class="ed-button" onclick="MathanEdit.scanFocused()">Deep-skim selected file</button></div>'+
  '<p class="ed-small">Quick skim: 16 still frames · Detailed skim: 48 still frames. AI only suggests review windows, not exact clip boundaries.</p>'+
@@ -438,14 +445,14 @@ function updateScanBanner(){
  if(!state)return;
  banner.classList.toggle('ed-run-error',state.kind==='error');
  banner.classList.toggle('ed-run-done',state.kind==='done');
- $('edAiRunTitle').textContent=state.kind==='error'?'Visual skim failed':
-   state.kind==='done'?'Visual skim complete':'Visual skim running';
+ const action=state.operation==='auto-assembly'?'AI assembly':'Visual skim';
+ $('edAiRunTitle').textContent=action+(state.kind==='error'?' failed':state.kind==='done'?' complete':' running');
  $('edAiRunMessage').textContent=state.message||'Checking footage…';
  $('edAiRunBar').style.width=Math.min(100,Math.max(0,Number(state.progress)||0))+'%';
  banner.querySelector('.ed-run-dismiss').hidden=!!state.active;
 }
 function prepareScanStatus(a,detail){
- scanState={assetId:a?.id||'',kind:'working',active:true,progress:1,
+ scanState={assetId:a?.id||'',operation:'editor-scan',kind:'working',active:true,progress:1,
   message:'Preparing '+(detail==='detailed'?'Detailed':'Quick')+' visual scan of '+(a?.name||'recording')+'…'};
  panel='find';renderAiPane();
  $('edAiPane')?.classList.add('open');
@@ -542,12 +549,101 @@ async function scan(id,detail){
    ...result.suggestions.map(s=>({...s,assetId:a.id}))].slice(-200);
   save(false);
   panel='find';renderSources();
-  scanState={assetId:a.id,kind:'done',active:false,progress:100,message:
+  scanState={assetId:a.id,operation:'editor-scan',kind:'done',active:false,progress:100,message:
    'Inspected '+(result.framesInspected||0)+' frames and found '+result.suggestions.length+
    ' candidate'+(result.suggestions.length===1?'':'s')+'. '+
    (result.suggestions.length?'Review them under Find clips.':'Try Detailed scan or add a more specific story goal.')};
   updateScanBanner();$('edAiPane')?.classList.add('open');
  });
+}
+// Gather all footage the project has actually discovered, not unrelated Library media.
+// Previous search ranking lists and both visual skim indexes are included.
+function collectAssemblyCandidates(){
+ const i=project(),ed=editor();if(!i||!ed)return[];
+ const linked=new Set(i.assetIds||[]);
+ const inJourney=state.assets.filter(a=>i.journeyId&&a.journeyId===i.journeyId);
+ const validAssets=new Set([...linked,...inJourney.map(a=>a.id),...ed.candidates.map(x=>x.assetId)].filter(Boolean));
+ const found=[];
+ const add=(raw,assetId)=>{
+  const a=asset(assetId);if(!a||!Number.isFinite(Number(raw?.start))||!Number.isFinite(Number(raw?.end)))return;
+  const start=Number(raw.start),end=Number(raw.end);
+  if(end<=start||start<0)return;
+  const key='candidate:'+assetId+':'+start.toFixed(2)+':'+end.toFixed(2);
+  found.push({...raw,id:key,assetId,asset:a.name,
+    title:String(raw.title||raw.label||raw.text||'Footage moment').slice(0,170),
+    text:String(raw.text||raw.reason||raw.why||'').slice(0,280),
+    role:raw.kind==='B-roll'?'B-roll':raw.role||raw.kind||'A-roll',start,end});
+ };
+ for(const c of ed.candidates||[])if(validAssets.has(c.assetId))add(c,c.assetId);
+ for(const a of state.assets.filter(a=>validAssets.has(a.id))){
+  for(const candidate of [
+   ...(a.analysis?.editorScan?.suggestions||[]),
+   ...(a.analysis?.suggestions||[])
+  ])add(candidate,a.id);
+ }
+ return Core.cleanAssemblyCandidates(found);
+}
+async function autoAssembleAll(){
+ const i=project(),ed=editor();
+ if(!i||!ed)return;
+ if(busy)return toast('An AI operation is still running.');
+ if(!window.ctrlhq?.ai?.editorAssemble)return toast('Update MATHAN HQ to use automatic timeline assembly.');
+ const found=collectAssemblyCandidates();
+ if(!found.length)return toast('No found clips yet. Run Visual Skim or Transcript + skim on project footage first.');
+ scanState={assetId:'',operation:'auto-assembly',kind:'working',active:true,progress:1,
+   message:'Preparing a story order for '+found.length+' discovered clips…'};
+ panel='find';renderAiPane();$('edAiPane')?.classList.add('open');updateScanBanner();
+ await withBusy('AI assembly',async()=>{
+  const journey=(state.journeys||[]).find(x=>x.id===i.journeyId);
+  const brief=JSON.stringify({title:i.title,premise:i.workshop.premise,promise:i.workshop.viewerPromise,
+    direction:ed.brief?.logline,acts:ed.brief?.acts?.map(a=>({title:a.title,purpose:a.purpose})),
+    target:i.workshop.targetLength});
+  const plan=await window.ctrlhq.ai.editorAssemble({brief,journey:journey?.title||'',
+    candidates:found.map(x=>({id:x.id,assetId:x.assetId,asset:x.asset,title:x.title,
+      text:x.text,role:x.role,start:x.start,end:x.end}))});
+  if(!plan||!Array.isArray(plan.order)||!plan.order.length)
+    throw new Error('AI did not return a valid ordered assembly. Existing edit has not changed.');
+  const assembly=Core.createAssembly(found,plan.order,plan.annotations||{});
+  if(!assembly.clips.length||assembly.clips.length!==found.length)
+    throw new Error('Not all source candidates could be placed. Original timeline was preserved.');
+  // Only change the saved project once the COMPLETE AI plan has succeeded.
+  snapshot();
+  const before={at:new Date().toISOString(),clips:Core.clone(ed.clips),
+    beats:Core.clone(i.workshop.beats),assetIds:Core.clone(i.assetIds||[]),
+    assemblyInfo:Core.clone(ed.assemblyInfo)};
+  ed.assemblyBackups=[...(ed.assemblyBackups||[]),before].slice(-3);
+  ed.clips=assembly.clips;
+  i.workshop.beats=assembly.beats;
+  i.assetIds=[...new Set([...(i.assetIds||[]),...found.map(x=>x.assetId)])];
+  ed.assemblyInfo={at:new Date().toISOString(),count:assembly.assembledCount,
+    seconds:assembly.totalDuration,trimPolicy:'Up to 1 second removed from each candidate end',
+    planApproach:plan.approach||'AI story arc',reviewed:false};
+  for(const x of found)ed.decisions[x.id]='auto-assembled';
+  if(typeof setItemAssetLinks==='function')setItemAssetLinks(i.id,i.assetIds);
+  selectedClip=ed.clips[0]?.id||'';playhead=0;
+  syncAll();renderTimeline();renderInspector();
+  scanState={operation:'auto-assembly',kind:'done',active:false,progress:100,
+    message:'Placed all '+assembly.assembledCount+' found clips in story order ('+
+      sec(assembly.totalDuration)+'). One-second boundary trims applied where possible. Previous edit saved.'};
+  updateScanBanner();renderAiPane();
+  const restoreButton=$('edRestoreAssembly');if(restoreButton)restoreButton.disabled=false;
+  toast(assembly.assembledCount+' clips assembled — review the new cut');
+ });
+}
+function restorePreviousAssembly(){
+ if(busy)return toast('An AI operation is still running.');
+ const i=project(),ed=editor(),backups=ed?.assemblyBackups;
+ if(!i||!backups?.length)return toast('No earlier cut saved.');
+ snapshot();
+ const saved=backups.pop();
+ ed.clips=Core.clone(saved.clips);
+ i.workshop.beats=Core.clone(saved.beats);
+ i.assetIds=Core.clone(saved.assetIds||[]);
+ ed.assemblyInfo=Core.clone(saved.assemblyInfo);
+ if(typeof setItemAssetLinks==='function')setItemAssetLinks(i.id,i.assetIds);
+ selectedClip='';playhead=0;syncAll();renderTimeline();renderInspector();
+ const restoreButton=$('edRestoreAssembly');if(restoreButton)restoreButton.disabled=!backups.length;
+ renderAiPane();toast('Previous timeline and storyboard restored.');
 }
 async function buildIndex(){
  const ed=editor(),seen=new Set(),rows=[];
@@ -621,6 +717,7 @@ window.MathanEdit={
  panel:setPanel,toggleAi,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,transcript:transcriptScan,
  dismissScan:()=>{if(scanState&&!scanState.active){scanState=null;updateScanBanner()}},
  scanFocused:()=>focusedAsset?scan(focusedAsset,$('edScanDepth')?.value||'quick'):toast('Select a video in the Media bin first'),
+ assembleAll:autoAssembleAll,restoreAssembly:restorePreviousAssembly,
  find:findMatches,accept:fromCandidate,ignore,previewCandidate,exportCSV,exportJSON
 };
 window.openEditStudio=editOpen;

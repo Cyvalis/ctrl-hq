@@ -1,6 +1,6 @@
 {
   "name": "ctrl-hq",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "private": true,
   "description": "JackMathan creator studio for journeys, footage intelligence, story building and live production",
   "main": "electron.cjs",

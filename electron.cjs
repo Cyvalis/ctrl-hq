@@ -1485,6 +1485,21 @@ app.whenReady().then(() => {
   ipcMain.handle('ai:editor:brief', async (_event, payload) => editorAI.creativeBrief(payload));
   ipcMain.handle('ai:editor:match', async (_event, payload) => editorAI.rankCandidates(payload));
   ipcMain.handle('ai:editor:critique', async (_event, payload) => editorAI.critiqueTimeline(payload));
+  ipcMain.handle('ai:editor:assemble', async (_event, payload={})=>{
+    const count=Array.isArray(payload.candidates)?payload.candidates.length:0;
+    appendLog('info','AI paper edit assembly started',{count});
+    try{
+      const plan=await editorAI.planAssembly(payload);
+      appendLog('info','AI paper edit assembly planned',{count:plan.clipCount});
+      return plan;
+    }catch(error){
+      const message=error?.message||'Could not assemble clips.';
+      appendLog('error','AI paper edit assembly failed',{message});
+      sendAiEvent({operation:'auto-assembly',phase:'error',progress:0,
+        message:'Automatic assembly failed: '+message});
+      throw error;
+    }
+  });
   ipcMain.handle('edit:export', async (_event, payload) => {
     const data=payload?.data, filename=payload?.filename;
     if(typeof data!=='string'||data.length>12*1024*1024)throw new Error('Invalid or oversized edit export.');
