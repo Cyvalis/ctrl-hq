@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('ctrlhq', {
   },
   ai: {
     status: () => ipcRenderer.invoke('ai:status'),
+    localConfigure: (settings) => ipcRenderer.invoke('ai:local:configure', settings),
+    localBrowse: (kind) => ipcRenderer.invoke('ai:local:browse', kind),
     configure: (apiKey) => ipcRenderer.invoke('ai:configure', apiKey),
     probe: (filePath) => ipcRenderer.invoke('ai:probe', filePath),
     analyze: (payload) => ipcRenderer.invoke('ai:analyze', payload),

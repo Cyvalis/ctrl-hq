@@ -82,3 +82,18 @@
 .sr-vo-card{border:1px dashed rgba(136,160,118,.4);background:#0d130f}
 @media(max-width:1180px){.story-room-layout{grid-template-columns:230px 1fr}.sr-assistant-col{grid-column:1/-1;max-height:280px}.story-room-briefbar{grid-template-columns:1fr 1fr}}
 @media(max-width:850px){.story-room-layout{grid-template-columns:1fr;max-height:72vh;overflow:auto}.sr-column{max-height:none}.story-room-briefbar{grid-template-columns:1fr}.footage-controls-v9{grid-template-columns:1fr}}
+
+/* Offline Ollama / Whisper settings */
+.ai-provider-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.ai-provider-buttons button{min-height:38px;padding:9px 13px}
+.ai-provider-status{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:11px 12px;margin:8px 0;background:var(--surface-2);border-radius:9px;border:1px solid var(--surface-lo)}
+.ai-provider-status strong{font-size:13px}
+.ai-provider-status span{flex:1 1 240px;font-size:11px;line-height:1.5;color:var(--ink-dim)}
+.ai-local-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin:12px 0}
+.ai-local-row>.field{min-width:0}
+.ai-local-row select,.ai-local-row input{width:100%;max-width:100%}
+.ai-path-line{display:flex;gap:6px;min-width:0}
+.ai-path-line input{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ai-path-line button{flex:none;white-space:nowrap}
+.ai-models code{white-space:normal;overflow-wrap:anywhere}
+.ai-settings-v9 .review-copy{line-height:1.65}

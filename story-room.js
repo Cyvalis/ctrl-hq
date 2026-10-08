@@ -221,13 +221,13 @@
     if(!isNative()||!window.ctrlhq.ai)return toast('Footage intelligence is available in the installed desktop build.');
     if(a.storage!=='path')return toast('AI skim currently needs a desktop file reference.');
     try{
-      if(!srAiStatus.configured){show('settings');renderSettings();toast('Configure your OpenAI API key first.');return}
+      if(!srAiStatus.ready){show('settings');renderSettings();toast('Connect Ollama or deliberately configure OpenAI first.');return}
       srProgress[a.id]={progress:1,message:'Starting footage skim…'};renderLibrary();
       var result=await window.ctrlhq.ai.analyze({assetId:a.id,filePath:a.path,context:srContextForAsset(a)});
-      a.analysis=result;a.durationSeconds=Number(result.durationSeconds)||a.durationSeconds||0;
+      const earlier=a.analysis||{};a.analysis={...result,editorScan:earlier.editorScan||null};a.durationSeconds=Number(result.durationSeconds)||a.durationSeconds||0;
       (a.analysis.suggestions||[]).forEach(function(s){s.status=s.status||'New'});
       (a.analysis.voNeeds||[]).forEach(function(s,index){s.id=s.id||('vo-'+a.id+'-'+index);s.status=s.status||'New'});
-      delete srProgress[a.id];save(false);renderLibrary();toast('AI skim complete · '+((a.analysis.suggestions||[]).length+(a.analysis.voNeeds||[]).length)+' candidates');
+      delete srProgress[a.id];save(false);renderLibrary();toast('AI skim complete · '+((a.analysis.suggestions||[]).length+(a.analysis.voNeeds||[]).length)+' candidates');if(result.warnings?.length)notify('info','Audio not transcribed',result.warnings.join(' '));
     }catch(e){delete srProgress[a.id];renderLibrary();notify('error','Footage skim failed',e.message||'Unknown error')}
   }
 
@@ -414,26 +414,85 @@
 
   async function srLoadAiStatus(){
     if(!isNative()||!window.ctrlhq.ai)return;
-    try{srAiStatus=await window.ctrlhq.ai.status()}catch{}
+    try{srAiStatus=await window.ctrlhq.ai.status()}catch(e){srAiStatus={provider:'ollama',ready:false,error:e.message,models:[]}}
   }
-
+  async function srSetProvider(provider){
+    if(!window.ctrlhq?.ai?.localConfigure)return;
+    try{
+      await window.ctrlhq.ai.localConfigure({provider});
+      await srLoadAiStatus();renderSettings();
+      toast(provider==='ollama'?'Local Ollama mode enabled — no paid API fallback':'OpenAI selected — paid API usage may apply');
+    }catch(e){toast(e.message)}
+  }
+  async function srSetLocalModel(field,value){
+    if(!['textModel','visionModel'].includes(field))return;
+    try{await window.ctrlhq.ai.localConfigure({[field]:value});await srLoadAiStatus();renderSettings();toast('Local model preference saved')}
+    catch(e){toast(e.message||'Could not select model')}
+  }
+  async function srSetWhisperPath(kind){
+    try{
+      const chosen=await window.ctrlhq.ai.localBrowse(kind);
+      if(!chosen)return;
+      await window.ctrlhq.ai.localConfigure({[kind==='cli'?'whisperCli':'whisperModel']:chosen});
+      await srLoadAiStatus();renderSettings();
+      toast('Offline transcription file selected');
+    }catch(e){toast(e.message||'Could not select Whisper file')}
+  }
+  async function srRefreshLocalModels(){
+    await srLoadAiStatus();renderSettings();
+    toast(srAiStatus.connected?'Ollama connected: '+(srAiStatus.models||[]).length+' local models':'Ollama unavailable — start the Ollama desktop app');
+  }
   async function srConfigureAI(){
-    if(!isNative()||!window.ctrlhq.ai)return toast('AI footage skim is available in the desktop build.');
-    var input=document.querySelector('#srApiKey'),value=input?.value.trim()||'';
-    if(!value)return toast('Paste an OpenAI API key first.');
-    try{await window.ctrlhq.ai.configure(value);if(input)input.value='';await srLoadAiStatus();renderSettings();notify('info','Footage intelligence connected','The API key is encrypted in Windows secure storage.')}catch(e){notify('error','Could not connect OpenAI',e.message||'Check the API key.')}
+    if(!isNative()||!window.ctrlhq.ai)return toast('Configure AI from the desktop app.');
+    const input=document.querySelector('#srApiKey'),value=input?.value.trim()||'';
+    if(!value)return toast('Enter the OpenAI API key to enable the optional paid provider.');
+    try{
+      await window.ctrlhq.ai.configure(value);if(input)input.value='';
+      await srLoadAiStatus();renderSettings();toast('OpenAI key saved, but local Ollama remains the default unless you switch providers.');
+    }catch(e){notify('error','Could not validate OpenAI key',e.message||'Check the key.')}
   }
-
   async function srDisconnectAI(){
-    if(!window.ctrlhq.ai)return;
-    try{await window.ctrlhq.ai.configure('');await srLoadAiStatus();renderSettings();toast('Footage intelligence disconnected')}catch(e){toast(e.message||'Could not disconnect')}
+    if(!window.ctrlhq?.ai)return;
+    try{await window.ctrlhq.ai.configure('');await srLoadAiStatus();renderSettings();toast('OpenAI key removed')}
+    catch(e){toast(e.message)}
   }
-
   function srInjectAiSettings(){
-    var page=document.querySelector('#settings .page');if(!page||document.querySelector('#srAiSettings'))return;
-    var panel=document.createElement('article');panel.className='panel settings-section ai-settings-v9';panel.id='srAiSettings';
-    panel.innerHTML='<div class="panel-top"><div><div class="eyebrow">Footage intelligence</div><h3>Skim selected recordings without handing the story to AI.</h3></div><span class="pill '+(srAiStatus.configured?'good':'')+'">'+(srAiStatus.configured?'CONNECTED':'OPTIONAL')+'</span></div><div class="review-copy">MATHAN HQ can transcribe selected footage, sample a small set of frames, and propose A-roll, B-roll and voiceover/context candidates. Suggestions never enter a story until you accept them.</div><div class="api-key-row"><input id="srApiKey" type="password" autocomplete="off" placeholder="'+(srAiStatus.configured?'Enter a new key to replace the stored key':'OpenAI API key')+'" /><button class="primary" onclick="srConfigureAI()">Save & test</button>'+(srAiStatus.configured?'<button class="ghost" onclick="srDisconnectAI()">Disconnect</button>':'')+'</div><div class="ai-models"><span>Transcript: gpt-4o-transcribe-diarize</span><span>Story/vision: gpt-4.1-mini</span><span>FFmpeg: '+(srAiStatus.ffmpegAvailable?'ready':'missing')+'</span></div><div class="privacy-note"><b>What leaves your PC:</b> only compressed audio chunks extracted from footage you explicitly skim, plus up to 10 low-detail sampled JPEG frames for video skim. The original full video file is never uploaded as a video. Derived transcripts stay in the MATHAN HQ analysis folder and can be regenerated.</div>';
-    var update=document.querySelector('#updateSettingsPanel');if(update)update.insertAdjacentElement('afterend',panel);else page.prepend(panel);
+    const page=document.querySelector('#settings .page');
+    if(!page||document.querySelector('#srAiSettings'))return;
+    const panel=document.createElement('article');panel.className='panel settings-section ai-settings-v9';panel.id='srAiSettings';
+    const local=srAiStatus.provider!=='openai',connected=!!srAiStatus.connected;
+    const models=Array.isArray(srAiStatus.models)?srAiStatus.models:[];
+    const optionList=(kind)=>{
+      const list=kind==='vision'?models.filter(m=>m.vision):models;
+      const selected=kind==='vision'?srAiStatus.visionModel:srAiStatus.textModel;
+      return '<option value="">'+(list.length?'Automatic':'No installed models found')+'</option>'+
+        list.map(m=>'<option value="'+esc(m.name)+'" '+(m.name===selected?'selected':'')+'>'+esc(m.name)+(m.vision?' · vision':'')+'</option>').join('');
+    };
+    const whisper='<div class="ai-local-row"><div class="field"><span>Local whisper.cpp executable</span><div class="ai-path-line"><input readonly value="'+esc(srAiStatus.whisperCli||'')+'" placeholder="Optional: whisper-cli.exe"/><button class="secondary" onclick="srSetWhisperPath(\'cli\')">Browse</button></div></div>'+
+      '<div class="field"><span>Local Whisper model (.bin)</span><div class="ai-path-line"><input readonly value="'+esc(srAiStatus.whisperModel||'')+'" placeholder="Optional: ggml-base.en.bin"/><button class="secondary" onclick="srSetWhisperPath(\'model\')">Browse</button></div></div></div>'+
+      '<p class="review-copy">Speech-to-text is a separate offline component. '+(srAiStatus.whisper?.ready?'Local transcription is configured.':esc(srAiStatus.whisper?.reason||'Whisper is not configured.'))+
+      ' Without it, visual skimming still works, but spoken-line search is unavailable. No cloud transcription is used in Ollama mode.</p>';
+    const providerRow='<div class="ai-provider-buttons"><button class="'+(local?'primary':'secondary')+'" onclick="srSetProvider(\'ollama\')">Ollama · Local / no API charges</button>'+
+      '<button class="'+(!local?'primary':'secondary')+'" onclick="srSetProvider(\'openai\')">OpenAI · Optional paid API</button></div>';
+    const localView='<div class="ai-provider-status"><strong>'+(connected?'Ollama connected':'Ollama not reachable')+'</strong>'+
+      ' <span>'+esc(connected?(models.length+' installed models · '+(srAiStatus.visionReady?'vision ready':'no vision model')):(srAiStatus.error||'Start the Ollama app or run ollama serve.'))+'</span>'+
+      ' <button class="secondary" onclick="srRefreshLocalModels()">Refresh models</button></div>'+
+      '<p class="review-copy">All local requests go to <code>http://127.0.0.1:11434</code>. Cloud-routed Ollama models are excluded. No files, frames, prompts or transcripts are sent to OpenAI in this mode.</p>'+
+      '<div class="ai-local-row"><label class="field"><span>Text / story model</span><select onchange="srSetLocalModel(\'textModel\',this.value)">'+optionList('text')+'</select></label>'+
+      '<label class="field"><span>Vision / frame model</span><select onchange="srSetLocalModel(\'visionModel\',this.value)">'+optionList('vision')+'</select></label></div>'+
+      '<div class="ai-models"><span>Install models from PowerShell:</span><code>ollama pull qwen3:8b</code><code>ollama pull qwen3-vl:8b</code><code>ollama pull gemma3:4b</code></div>'+
+      '<div class="divider"></div><strong>Optional: free offline transcription with whisper.cpp</strong>'+whisper;
+    const cloudView='<div class="review-copy"><b>Paid API mode is active.</b> Transcriptions, creative briefs, sampled reference frames and footage intelligence use your OpenAI API account and may incur charges. The key is encrypted in Windows secure storage.</div>'+
+      '<div class="api-key-row"><input id="srApiKey" type="password" autocomplete="off" placeholder="OpenAI API key" />'+
+      '<button class="primary" onclick="srConfigureAI()">Save key</button>'+(srAiStatus.configured?'<button class="ghost" onclick="srDisconnectAI()">Remove key</button>':'')+'</div>'+
+      '<div class="ai-models"><span>Text / vision: gpt-4.1-mini</span><span>Transcription: gpt-4o-transcribe-diarize</span></div>';
+    panel.innerHTML='<div class="panel-top"><div><div class="eyebrow">AI provider</div><h3>Local AI by default. No token bills.</h3></div>'+
+      '<span class="pill '+(srAiStatus.ready?'good':'')+'">'+(srAiStatus.ready?'READY':'SETUP NEEDED')+'</span></div>'+
+      '<p class="review-copy">Choose how MATHAN HQ runs its creative director, footage analysis and editing assistant. Suggestions never enter a story until you accept them.</p>'+
+      providerRow+(local?localView:cloudView)+
+      '<div class="privacy-note"><b>Privacy:</b> Ollama mode makes requests only to your local Ollama server and never silently switches to a paid service. Local model inference consumes computer resources and electricity. Whisper is an optional separate dependency.</div>';
+    const update=document.querySelector('#updateSettingsPanel');
+    if(update)update.insertAdjacentElement('afterend',panel);else page.prepend(panel);
   }
 
   function srWrapSettings(){
@@ -470,7 +529,7 @@
     renderLibrary=srRenderFootagePool;openVideoWorkshop=srOpenStoryRoom;
     window.srOpenJourneyStory=srOpenJourneyStory;window.srImportFootageForJourney=srImportFootageForJourney;window.srPlanJourneyStream=srPlanJourneyStream;
     window.srSetFootageRole=srSetFootageRole;window.srSetFootageJourney=srSetFootageJourney;window.srSetFootageSource=srSetFootageSource;window.srRunFootageSkim=srRunFootageSkim;window.srOpenSuggestions=srOpenSuggestions;
-    window.srUpdateStoryBrief=srUpdateStoryBrief;window.srSaveStoryRoom=srSaveStoryRoom;window.srBeatField=srBeatField;window.srMoveBeat=srMoveBeat;window.srRemoveBeat=srRemoveBeat;window.srAddManualBeat=srAddManualBeat;window.srAddAssetBeat=srAddAssetBeat;window.srAcceptSuggestion=srAcceptSuggestion;window.srAcceptVo=srAcceptVo;window.srIgnoreSuggestion=srIgnoreSuggestion;window.srPreviewAsset=srPreviewAsset;window.srPreviewBeat=srPreviewBeat;window.srStoryImport=srStoryImport;window.srCopyPaperEdit=srCopyPaperEdit;window.srConfigureAI=srConfigureAI;window.srDisconnectAI=srDisconnectAI;
+    window.srUpdateStoryBrief=srUpdateStoryBrief;window.srSaveStoryRoom=srSaveStoryRoom;window.srBeatField=srBeatField;window.srMoveBeat=srMoveBeat;window.srRemoveBeat=srRemoveBeat;window.srAddManualBeat=srAddManualBeat;window.srAddAssetBeat=srAddAssetBeat;window.srAcceptSuggestion=srAcceptSuggestion;window.srAcceptVo=srAcceptVo;window.srIgnoreSuggestion=srIgnoreSuggestion;window.srPreviewAsset=srPreviewAsset;window.srPreviewBeat=srPreviewBeat;window.srStoryImport=srStoryImport;window.srCopyPaperEdit=srCopyPaperEdit;window.srConfigureAI=srConfigureAI;window.srDisconnectAI=srDisconnectAI;window.srSetProvider=srSetProvider;window.srSetLocalModel=srSetLocalModel;window.srSetWhisperPath=srSetWhisperPath;window.srRefreshLocalModels=srRefreshLocalModels;
     srWrapSettings();srPatchTarkovTemplate();if(typeof attachStoryRecording==='function')srAttachRecordingWrapper();
     if(isNative()&&window.ctrlhq.ai?.onEvent){
       window.ctrlhq.ai.onEvent(function(ev){

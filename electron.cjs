@@ -9,6 +9,8 @@ const { autoUpdater } = require('electron-updater');
 const { spawn } = require('child_process');
 const ffmpegStatic = require('ffmpeg-static');
 const {createEditorIntelligence}=require('./editor-intelligence.cjs');
+const {createLocalAI}=require('./local-ai.cjs');
+const {createWhisperLocal}=require('./local-whisper.cjs');
 
 // Keep the legacy CTRL HQ user-data directory during the visible MATHAN HQ rebrand.
 // This preserves workspace state, secure tokens, logs and media references across v0.7.
@@ -421,6 +423,38 @@ async function probeMediaFile(filePath) {
   return { durationSeconds, hasAudio, hasVideo };
 }
 
+function aiPreferences(){
+  const raw=readSecureStore().localAI||{};
+  return{provider:raw.provider==='openai'?'openai':'ollama',
+    textModel:String(raw.textModel||''),visionModel:String(raw.visionModel||''),
+    whisperCli:String(raw.whisperCli||''),whisperModel:String(raw.whisperModel||'')};
+}
+function updateAiPreferences(patch){
+  const allowed=['provider','textModel','visionModel','whisperCli','whisperModel'];
+  const current=aiPreferences();
+  for(const key of allowed)if(Object.prototype.hasOwnProperty.call(patch,key)){
+    const value=String(patch[key]||'').trim().slice(0,key.toLowerCase().includes('whisper')?1000:130);
+    if(key==='provider'&&!['ollama','openai'].includes(value))throw new Error('Choose Ollama or OpenAI.');
+    current[key]=value;
+  }
+  const store=readSecureStore();store.localAI=current;writeSecureStore(store);
+  return current;
+}
+const localAI=createLocalAI({getConfig:aiPreferences});
+const whisperLocal=createWhisperLocal({ffmpegBinary,runProcess,analysisFolder,sendAiEvent,settings:aiPreferences});
+async function modelJson(prompt,images=[]){
+  const cfg=aiPreferences();
+  if(cfg.provider==='ollama')return localAI.chatJson(prompt,images,images.length?'vision':'text');
+  const content=[{type:'input_text',text:String(prompt||'')}];
+  for(const image of images)content.push({type:'input_image',image_url:'data:image/jpeg;base64,'+String(image),detail:'low'});
+  const data=await openAIJson(OPENAI_RESPONSES_URL,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:'gpt-4.1-mini',input:images.length?[{role:'user',content}]:String(prompt||''),
+      max_output_tokens:3500,text:{format:{type:'json_object'}}})});
+  const parsed=parseModelJson(responseOutputText(data),null);
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('The AI did not return a valid JSON object.');
+  return parsed;
+}
+
 function requireOpenAIKey() {
   const key = getSecureSecret('openaiApiKey');
   if (!key) throw new Error('OpenAI API key is not configured in MATHAN HQ Settings.');
@@ -538,12 +572,7 @@ ${storyContextText(context)}
 
 TRANSCRIPT:
 ${compact}`;
-  const data = await openAIJson(OPENAI_RESPONSES_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-4.1-mini', input: prompt })
-  });
-  return parseModelJson(responseOutputText(data), { suggestions: [], voNeeds: [] });
+  return modelJson(prompt);
 }
 
 async function analyzeVisualFrames(frames, context = {}) {
@@ -563,12 +592,7 @@ ${storyContextText(context)}`
     const base64 = (await fs.promises.readFile(frame.file)).toString('base64');
     content.push({ type: 'input_image', image_url: `data:image/jpeg;base64,${base64}`, detail: 'low' });
   }
-  const data = await openAIJson(OPENAI_RESPONSES_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-4.1-mini', input: [{ role: 'user', content }] })
-  });
-  const parsed = parseModelJson(responseOutputText(data), { summary: '', shots: [] });
+  const parsed = await modelJson(content[0].text,content.slice(1).map(x=>x.image_url.replace(/^data:image\/jpeg;base64,/,'')));
   parsed.shots = (Array.isArray(parsed.shots) ? parsed.shots : []).map(shot => {
     const frame = frames[Math.max(0, Math.min(frames.length - 1, Number(shot.frameIndex || 0)))];
     return { ...shot, second: frame?.second ?? 0 };
@@ -580,7 +604,8 @@ async function analyzeFootage(payload = {}) {
   const assetId = safeAnalysisId(payload.assetId);
   const filePath = String(payload.filePath || '');
   if (!filePath || !fs.existsSync(filePath)) throw new Error('Footage file could not be found.');
-  requireOpenAIKey();
+  if(aiPreferences().provider==='openai')requireOpenAIKey();
+  else {const status=await localAI.status();if(!status.ready)throw new Error(status.error||'Connect Ollama and install a text model in AI settings.');}
   const meta = await probeMediaFile(filePath);
   const context = payload.context || {};
   const folder = analysisFolder(assetId);
@@ -588,15 +613,21 @@ async function analyzeFootage(payload = {}) {
   sendAiEvent({ assetId, phase: 'prepare', progress: 5, message: 'Preparing footage skim…' });
 
   let segments = [];
-  if (meta.hasAudio) {
-    sendAiEvent({ assetId, phase: 'audio', progress: 10, message: 'Extracting lightweight audio chunks…' });
-    const chunks = await extractAudioChunks(filePath, assetId);
-    for (let i = 0; i < chunks.length; i++) {
-      sendAiEvent({ assetId, phase: 'transcribe', progress: 15 + Math.round((i / Math.max(1, chunks.length)) * 45), message: `Transcribing audio ${i + 1}/${chunks.length}…` });
-      const rows = await transcribeChunk(chunks[i], i * 480);
-      segments.push(...rows);
+  const warnings=[];
+  if(meta.hasAudio){
+    if(aiPreferences().provider==='ollama'){
+      if(whisperLocal.check().ready)segments=await whisperLocal.transcribe(filePath,assetId);
+      else warnings.push('Audio transcription skipped. Configure whisper.cpp executable and model in Settings for offline speech search.');
+    }else{
+      sendAiEvent({assetId,phase:'audio',progress:10,message:'Extracting audio for cloud transcription…'});
+      const chunks=await extractAudioChunks(filePath,assetId);
+      for(let i=0;i<chunks.length;i++){
+        sendAiEvent({assetId,phase:'transcribe',progress:15+Math.round((i/Math.max(1,chunks.length))*45),
+          message:`Transcribing audio ${i+1}/${chunks.length}…`});
+        segments.push(...await transcribeChunk(chunks[i],i*480));
+      }
     }
-    await fs.promises.writeFile(path.join(folder, 'transcript.json'), JSON.stringify({ assetId, segments }, null, 2), 'utf8');
+    if(segments.length)await fs.promises.writeFile(path.join(folder,'transcript.json'),JSON.stringify({assetId,segments},null,2),'utf8');
   }
 
   sendAiEvent({ assetId, phase: 'story', progress: 64, message: 'Finding useful spoken moments…' });
@@ -645,16 +676,19 @@ async function analyzeFootage(payload = {}) {
     transcriptSegmentCount: segments.length,
     transcriptRef: path.join('analysis', assetId, 'transcript.json'),
     summary: String(visual.summary || ''),
+    warnings,
     suggestions: [...speechSuggestions, ...visualSuggestions],
     voNeeds: Array.isArray(transcriptIdeas.voNeeds) ? transcriptIdeas.voNeeds : [],
-    models: { transcription: 'gpt-4o-transcribe-diarize', story: 'gpt-4.1-mini', vision: 'gpt-4.1-mini' }
+    models: { transcription: aiPreferences().provider==='ollama'?(whisperLocal.check().ready?'whisper.cpp':'disabled'):'gpt-4o-transcribe-diarize',
+      story: aiPreferences().provider==='ollama'?('Ollama: '+aiPreferences().textModel):'gpt-4.1-mini',
+      vision: aiPreferences().provider==='ollama'?('Ollama: '+aiPreferences().visionModel):'gpt-4.1-mini' }
   };
   await fs.promises.writeFile(path.join(folder, 'analysis.json'), JSON.stringify(result, null, 2), 'utf8');
   sendAiEvent({ assetId, phase: 'done', progress: 100, message: 'Footage skim complete.' });
   return result;
 }
 
-const editorAI=createEditorIntelligence({openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent});
+const editorAI=createEditorIntelligence({openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent,modelJson,aiPreferences});
 const UPDATE_REPO = 'Cyvalis/ctrl-hq';
 
 function compareVersions(a, b) {
@@ -1368,12 +1402,27 @@ app.whenReady().then(() => {
     return true;
   });
 
-  ipcMain.handle('ai:status', () => ({
-    configured: !!getSecureSecret('openaiApiKey'),
-    ffmpegAvailable: !!ffmpegBinary() && fs.existsSync(ffmpegBinary()),
-    transcriptionModel: 'gpt-4o-transcribe-diarize',
-    skimModel: 'gpt-4.1-mini'
-  }));
+  ipcMain.handle('ai:status', async () => {
+    const pref=aiPreferences(),local=await localAI.status();
+    return {...local,provider:pref.provider,configured:!!getSecureSecret('openaiApiKey'),
+      ready:pref.provider==='ollama'?local.ready:!!getSecureSecret('openaiApiKey'),
+      whisper:whisperLocal.check(),whisperCli:pref.whisperCli,whisperModel:pref.whisperModel,
+      ffmpegAvailable:!!ffmpegBinary()&&fs.existsSync(ffmpegBinary()),
+      transcriptionModel:pref.provider==='ollama'?'whisper.cpp (optional)':'gpt-4o-transcribe-diarize',
+      skimModel:pref.provider==='ollama'?local.textModel:'gpt-4.1-mini'};
+  });
+  ipcMain.handle('ai:local:configure',async (_event,patch={})=>{
+    const result=updateAiPreferences(patch||{});
+    appendLog('info','Local AI preferences updated',{provider:result.provider});
+    return{provider:result.provider};
+  });
+  ipcMain.handle('ai:local:browse',async (_event,kind)=>{
+    if(!['cli','model'].includes(kind))throw new Error('Invalid file type.');
+    const picked=await dialog.showOpenDialog(mainWindow,{title:kind==='cli'?'Choose whisper-cli executable':'Choose ggml Whisper model',
+      properties:['openFile'],filters:kind==='cli'?[{name:'Executable',extensions:['exe']},{name:'All files',extensions:['*']}]:
+        [{name:'Whisper models',extensions:['bin']},{name:'All files',extensions:['*']}]});
+    return picked.canceled?'':String(picked.filePaths[0]||'');
+  });
 
   ipcMain.handle('ai:configure', async (_event, apiKey) => {
     const value = String(apiKey || '').trim();

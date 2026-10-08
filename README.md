@@ -1,3 +1,40 @@
+# MATHAN HQ v0.10.1 — Ollama-first, no token bills
+
+AI defaults to **local Ollama** in this release, even on an existing installation that has an OpenAI API key saved. No OpenAI calls are made in Ollama mode. To use a paid provider, explicitly select **OpenAI · Optional paid API** in Settings → AI provider.
+
+## Quick setup
+
+1. Open Ollama on your Windows PC; MATHAN HQ connects only to `http://127.0.0.1:11434`.
+2. Open **Settings → AI provider**. It discovers installed Ollama models automatically; no account, API key, or token-based bill is required for local inference.
+3. Assign a text model and a vision-enabled model. Recommended for a 12 GB GPU:
+   - `ollama pull qwen3:8b` for video concepts, creative direction, pacing critique, clip ranking and voiceover drafts.
+   - `ollama pull gemma3:4b` for sampled-frame and style-reference analysis.
+   - `ollama pull qwen3-vl:8b` is a more demanding optional vision model.
+   - Existing local models such as `qwen2.5:14b` can be selected if already installed.
+4. Refresh models and choose the desired installed entries.
+
+Ollama models using cloud routing are excluded by the local backend. There is **no automatic fallback** to a paid service, so missing models produce an actionable error instead of a bill.
+
+## Offline speech recognition
+
+Ollama text and vision models are not a drop-in replacement for the prior API speech-to-text pipeline. Full offline transcript search is optionally provided through **whisper.cpp**, which runs separately on your machine.
+
+- Get a Windows `whisper-cli.exe` from a trusted whisper.cpp build, or build it yourself from https://github.com/ggml-org/whisper.cpp.
+- Obtain a suitable local `ggml-*.bin` model (for example `ggml-base.en.bin` or `ggml-small.en.bin`).
+- In **Settings → AI provider**, select the executable and model using the two Browse controls.
+- MATHAN HQ uses bundled FFmpeg to create local 16 kHz mono WAV chunks, then calls whisper-cli with JSON output and merges timestamped speech segments into the existing transcript index.
+
+With Ollama selected **and without Whisper**, reference/visual skimming, creative direction, candidate matching and pacing critique still work, but **spoken-line transcription is skipped** and this limitation is shown in the app. It never silently contacts OpenAI for missing transcription.
+
+## Privacy and performance
+
+- Ollama requests are sent to loopback only. Model names are checked against installed local models, and known cloud-routed tags are excluded.
+- Audio transcription and extracted frames stay on this computer in local mode; no original video files or transcripts are uploaded by the AI pipeline.
+- Local inference is free of API token charges, but model downloads, GPU/CPU work and electricity still cost resources; performance is lower while a game and streaming software are competing for GPU memory.
+- Settings save only provider/model choices and Whisper file locations in the existing app-local settings store. The prior encrypted OpenAI key (if any) remains preserved but inactive unless explicitly selected.
+- All existing Journeys, Edit Studio projects, Story Room beats, Footage Pool links, clips and secure Twitch/Spotify connections are preserved. Keep `ctrl-hq-state-v6`, appId `uk.ctrlbxt.ctrlhq`, and `%APPDATA%\ctrl-hq` unchanged.
+
+---
 # MATHAN HQ v0.10.0 — AI Edit Studio
 
 v0.10 introduces a non-destructive Resolve-inspired **Edit Studio** and an AI-assisted video director.
