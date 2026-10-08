@@ -70,6 +70,7 @@ function buildResolveExport(input={},options={}){
    const note=clipText(c);
    return '<asset-clip name="'+esc(c.label||c.asset.name)+'" ref="'+id+'" lane="'+lane[c.track]+'" '+
      'offset="'+time(c.start,fps)+'" start="'+time(c.sourceIn,fps)+'" duration="'+time(c.duration,fps)+'" '+
+     'srcEnable="'+(c.track==='A1'?'audio':c.track==='V2'?'video':'all')+'" '+
      'audioRole="'+(c.track==='A1'?'dialogue':'original')+'">'+
      (note?'<note>'+esc(note)+'</note>':'')+'</asset-clip>';
  });
