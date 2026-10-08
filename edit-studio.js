@@ -123,7 +123,7 @@ function renderShell(){
  '<div class="ed-source-list" id="edSourceList"></div></div></section>'+
  '<section class="ed-pane"><header><strong>Source / assembly monitor</strong><span id="edMonitorAsset">No source selected</span></header>'+
  '<div class="ed-monitor"><div class="ed-video-wrap"><video id="edVideo" controls playsinline preload="metadata" hidden></video><div id="edNoPreview" class="ed-no-preview">Select footage or a timeline clip to preview its original source. The timeline is an edit decision plan, not a composite renderer.</div></div>'+
- '<div class="ed-transport"><button onclick="MathanEdit.play()">▶ / ❚❚</button><button onclick="MathanEdit.seek(playhead-5)">−5 s</button><button onclick="MathanEdit.seek(playhead+5)">+5 s</button>'+
+ '<div class="ed-transport"><button onclick="MathanEdit.play()">▶ / ❚❚</button><button onclick="MathanEdit.skip(-5)">−5 s</button><button onclick="MathanEdit.skip(5)">+5 s</button>'+
  '<input type="range" min="0" max="'+Math.max(10,Core.length(ed))+'" step=".1" value="0" id="edSeek" oninput="MathanEdit.seek(Number(this.value))"/>'+
  '<b id="edTime">'+Core.timecode(0,ed.fps)+'</b></div>'+
  '<div class="ed-meta-row"><span id="edSourceHint">Preview will use the original source file.</span><span id="edProjectLength"></span></div></div></section>'+
@@ -494,7 +494,7 @@ window.MathanEdit={
  import:importMedia,filterMedia:v=>{sourceFilter=v;renderSources();if($('edSourceFilter'))$('edSourceFilter').value=v},
  select:(e,id)=>{e.stopPropagation();chooseClip(id)},dragSource,dragClip,drop,
  resize,undo:()=>restore('undo'),redo:()=>restore('redo'),split:splitClip,remove:removeClip,
- seek,play,lane:e=>{if(e.target.classList.contains('ed-track-lane'))seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom)},
+ seek,skip:v=>seek(playhead+v),play,lane:e=>{if(e.target.classList.contains('ed-track-lane'))seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom)},
  ruler:e=>seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom),
  snap:v=>updateToggle('snap',v),zoom:changeZoom,fps:v=>updateToggle('fps',num(v)),field:changeClip,verify,
  panel:setPanel,toggleAi,generateBrief,addReference,removeReference,analyzeReference:analyseRef,scan,
