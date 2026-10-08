@@ -72,3 +72,24 @@
 @media(max-width:920px){.ed-main{grid-template-columns:200px minmax(0,1fr)}.ed-ai-sidebar{position:absolute;right:8px;top:58px;bottom:240px;width:min(420px,90vw);z-index:10;border:1px solid #445263;box-shadow:0 10px 45px #000b;display:none}.ed-ai-sidebar.open{display:flex}.ed-top-actions .ed-ai-toggle{display:inline-flex}.ed-video-wrap{min-height:130px}}
 @media(min-width:921px){.ed-ai-toggle{display:none!important}}
 @media(max-width:660px){.ed-main{grid-template-columns:1fr}.ed-pane.ed-footage-pane{display:none}.ed-top-title span{display:none}.ed-top-actions button{font-size:10px;padding:6px}.ed-timeline{height:38vh}.ed-transport input[type=range]{width:100px}}
+
+/* Visible operation feedback directly below the Edit Studio header. */
+.ed-run-status{flex:none;display:grid;gap:6px;background:#182435;
+  border-bottom:1px solid #40516a;padding:9px 13px;color:#dbe9f5}
+.ed-run-status[hidden]{display:none!important}
+.ed-run-row{display:flex;gap:10px;align-items:center;min-width:0}
+.ed-run-row strong{font-size:11px;flex:none}
+.ed-run-row span{font-size:11px;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4}
+.ed-run-dismiss{background:transparent;border:1px solid #465570;
+  border-radius:5px;color:inherit;cursor:pointer;padding:3px 8px}
+.ed-run-progress{height:5px;border-radius:5px;background:#2d3a4b;overflow:hidden}
+.ed-run-progress i{display:block;height:100%;width:0;background:#aa99ed;
+  border-radius:5px;transition:width .15s linear}
+.ed-run-status.ed-run-error{background:#3a2226;color:#ffe5e5;border-bottom-color:#b56670}
+.ed-run-status.ed-run-error .ed-run-progress i{background:#ea858d}
+.ed-run-status.ed-run-done{background:#1d302b;color:#e0f1e9;border-bottom-color:#5b927c}
+.ed-run-status.ed-run-done .ed-run-progress i{background:#79cba8}
+@media(max-width:660px){
+ .ed-run-row{flex-wrap:wrap}
+ .ed-run-row span{flex:1 1 100%;order:3}
+}
