@@ -6,7 +6,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 
 function createEditorIntelligence(deps){
-  const {openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent,modelJson,aiPreferences}=deps;
+  const {openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent,modelJson,aiPreferences,ensureVisionProvider}=deps;
   const model=typeof aiPreferences==='function'?(aiPreferences().provider==='ollama'?'Ollama local':'gpt-4.1-mini'):'gpt-4.1-mini';
   const clean=(value,limit=300)=>String(value||'').slice(0,limit);
   const bounded=(value,min,max)=>Math.max(min,Math.min(max,Number(value)||0));
@@ -34,7 +34,7 @@ function createEditorIntelligence(deps){
     if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('AI returned invalid JSON; no project data changed.');
     return result;
   }
-  async function framesAt(filePath,assetId,seconds,prefix){
+  async function framesAt(filePath,assetId,seconds,prefix,onProgress){
     validateSource(filePath);
     const dir=path.join(analysisFolder(assetId),'editor-frames');
     fs.mkdirSync(dir,{recursive:true});
@@ -44,6 +44,7 @@ function createEditorIntelligence(deps){
       const file=path.join(dir,prefix+'-'+String(i).padStart(3,'0')+'.jpg');
       await runProcess(ffmpegBinary(),['-y','-hide_banner','-loglevel','error','-ss',String(timestamp),'-i',filePath,'-frames:v','1','-vf','scale=512:-2','-q:v','6',file],{timeoutMs:120000});
       if(fs.existsSync(file))result.push({file,second:timestamp,index:i});
+      if(typeof onProgress==='function')onProgress(i+1,seconds.length);
     }
     return result;
   }
@@ -66,6 +67,7 @@ function createEditorIntelligence(deps){
   async function analyzeReference(input={}){
     const filePath=validateSource(input.filePath);
     const assetId=clean(input.assetId,100).replace(/[^a-zA-Z0-9_-]/g,'_')||'reference';
+    if(typeof ensureVisionProvider==='function')await ensureVisionProvider();
     const meta=await probeMediaFile(filePath);
     if(!meta.hasVideo)throw new Error('Style reference must be a video file.');
     sendAiEvent({assetId,phase:'reference',progress:12,message:'Sampling visual style and estimating cut rhythm…'});
@@ -90,17 +92,28 @@ function createEditorIntelligence(deps){
   async function deepScan(input={}){
     const filePath=validateSource(input.filePath);
     const assetId=clean(input.assetId,100).replace(/[^a-zA-Z0-9_-]/g,'_')||'footage';
+    const update=(phase,progress,message)=>sendAiEvent({assetId,operation:'editor-scan',phase,progress,message});
+    update('prepare',2,'Checking local AI provider and video file…');
+    if(typeof ensureVisionProvider==='function')await ensureVisionProvider();
     const meta=await probeMediaFile(filePath);
     if(!meta.hasVideo)throw new Error('Detailed visual skim requires video footage.');
     const count=input.detail==='detailed'?48:16;
     const seconds=evenlySpaced(meta.durationSeconds,count);
-    const frames=await framesAt(filePath,assetId,seconds,'deep');
+    update('prepare',8,'Reading '+count+' frames from the video…');
+    const frames=await framesAt(filePath,assetId,seconds,'deep',(done,total)=>{
+      update('frames',Math.round(8+done/Math.max(1,total)*46),
+        'Extracting frames '+done+'/'+total+'…');
+    });
+    if(!frames.length)throw new Error('FFmpeg could not extract video frames. Check that the source file plays correctly.');
     const suggestions=[];
-    const total=Math.ceil(frames.length/8);
+    // Smaller batches keep local multimodal model VRAM peaks manageable during gaming/streaming.
+    const batchSize=typeof aiPreferences==='function'&&aiPreferences()?.provider==='ollama'?4:8;
+    const total=Math.ceil(frames.length/batchSize);
     for(let b=0;b<total;b++){
-      const slice=frames.slice(b*8,(b+1)*8);
+      const slice=frames.slice(b*batchSize,(b+1)*batchSize);
       if(!slice.length)continue;
-      sendAiEvent({assetId,phase:'deep',progress:Math.round((b/Math.max(1,total))*95),message:'Reviewing sampled frames '+(b+1)+'/'+total+'…'});
+      update('vision',Math.round(55+(b/Math.max(1,total))*40),
+        'Asking vision model about image group '+(b+1)+'/'+total+'…');
       const answer=await jsonIdea(
         'These are '+slice.length+' sparse still frames from different moments in a recording. They are NOT continuous video. '+
         'Video project goal: '+clean(input.goal,1500)+'. Story context: '+clean(input.context,2500)+
@@ -110,6 +123,8 @@ function createEditorIntelligence(deps){
         'Return JSON {"suggestions":[{"frameIndex":0,"role":"A-roll|B-roll","title":"...","reason":"...","confidence":"low|medium|high"}]} with at most 6 suggestions from these frames.',
         slice
       );
+      update('vision',Math.round(55+((b+1)/Math.max(1,total))*40),
+        'Reviewed '+(b+1)+'/'+total+' frame groups');
       for(const s of Array.isArray(answer.suggestions)?answer.suggestions:[]){
         const ix=Number(s.frameIndex);if(!Number.isInteger(ix)||ix<0||ix>=slice.length)continue;
         const anchor=slice[ix].second;
@@ -126,7 +141,7 @@ function createEditorIntelligence(deps){
       coverageNote:'Sparse time-distributed frames, NOT exhaustive video viewing. Clip ranges are review windows, not detected boundaries.'};
     const filename=path.join(analysisFolder(assetId),'deep-scan.json');
     await fs.promises.writeFile(filename,JSON.stringify(result,null,2),'utf8');
-    sendAiEvent({assetId,phase:'done',progress:100,message:'Detailed skim ready for review.'});
+    update('done',100,'Visual skim completed: '+result.suggestions.length+' candidate'+(result.suggestions.length===1?'':'s')+' found.');
     return result;
   }
   async function creativeBrief(input={}){

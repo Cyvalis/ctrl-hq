@@ -7,6 +7,7 @@ if(!Core)return;
 let projectId='',selectedClip='',focusedAsset='',panel='brief',playhead=0,playing=false;
 let sceneUrl=null,monitorAsset='',dragging=null,sourceFilter='',busy=false;
 let history={undo:[],redo:[]},selectedTabFromContext='brief';
+let scanState=null,unsubscribeAiEvents=null;
 const safe=(text)=>esc(String(text??''));
 const $=(id)=>document.getElementById(id);
 const project=()=>state.items.find(i=>i.id===projectId&&i.type==='Video');
@@ -109,9 +110,21 @@ function splitClip(){
 function editOpen(id){
  const i=state.items.find(i=>i.id===id&&i.type==='Video');if(!i)return;
  projectId=id;ensure(i);selectedClip='';playhead=0;focusedAsset=i.assetIds?.[0]||'';panel='brief';history={undo:[],redo:[]};
+ scanState=null;
+ if(unsubscribeAiEvents){unsubscribeAiEvents();unsubscribeAiEvents=null}
+ if(window.ctrlhq?.ai?.onEvent)unsubscribeAiEvents=window.ctrlhq.ai.onEvent(ev=>{
+   if(!scanState||ev?.operation!=='editor-scan'||ev.assetId!==scanState.assetId)return;
+   scanState.progress=Math.min(100,Math.max(0,Number(ev.progress)||0));
+   scanState.message=String(ev.message||'Working…');
+   if(ev.phase==='error'){scanState.kind='error';scanState.active=false}
+   else if(ev.phase==='done'){scanState.kind='done';scanState.active=false}
+   updateScanBanner();
+ });
  $('editStudioModal').classList.add('open');renderShell();save(false);
 }
 function editClose(){
+ if(unsubscribeAiEvents){unsubscribeAiEvents();unsubscribeAiEvents=null}
+ scanState=null;
  pausePreview();
  if(sceneUrl){URL.revokeObjectURL(sceneUrl);sceneUrl=null}
  projectId='';selectedClip='';monitorAsset='';$('editStudioModal').classList.remove('open');
@@ -124,6 +137,10 @@ function renderShell(){
  '<div class="ed-top-actions"><button class="ed-ai-toggle" onclick="MathanEdit.toggleAi()">Assistant</button>'+
  '<button onclick="MathanEdit.exportCSV()">Export shot list</button><button onclick="MathanEdit.exportJSON()">Backup edit</button>'+
  '<button class="accent" onclick="MathanEdit.save()">Save</button><button title="Close Edit Studio" onclick="MathanEdit.close()">×</button></div></div>'+
+ '<div id="edAiRunStatus" class="ed-run-status" role="status" aria-live="polite" hidden>'+
+  '<div class="ed-run-row"><strong id="edAiRunTitle">Visual Skim</strong><span id="edAiRunMessage"></span>'+
+  '<button type="button" class="ed-run-dismiss" onclick="MathanEdit.dismissScan()" title="Dismiss completed status">×</button></div>'+
+  '<div class="ed-run-progress"><i id="edAiRunBar"></i></div></div>'+
  '<div class="ed-main">'+
  '<section class="ed-pane ed-footage-pane"><header><strong>Media bin</strong><span id="edMediaCount"></span></header><div class="ed-pane-scroll">'+
  '<input class="ed-source-filter" id="edSourceFilter" placeholder="Find footage…" oninput="MathanEdit.filterMedia(this.value)"/>'+
@@ -304,7 +321,7 @@ function renderBrief(el){
  let result='<h4>Director’s brief</h4><p>Use the Journey, imported footage and references to shape a single strong final-video concept. AI proposes; you approve.</p>'+
  '<button class="ed-button accent" onclick="MathanEdit.generateBrief()" '+(busy?'disabled':'')+'>'+(busy?'Analysing…':brief?'Regenerate creative direction':'Build creative direction')+'</button>'+
  '<button class="ed-button" onclick="MathanEdit.critique()">Critique current cut</button>'+
- '<p class="ed-small">Calls the OpenAI API using your configured key. Reference links without local video analysis are notes only.</p>';
+ '<p class="ed-small">Uses your selected AI provider (Ollama runs locally without API charges). Reference links without local video analysis are notes only.</p>';
  if(e.critique){
   const v=e.critique;
   result+='<div class="ed-section"><strong>Cut critique · '+num(v.analyzedClipCount)+' clips</strong><p>'+safe(v.verdict||'')+'</p>'+
@@ -414,20 +431,54 @@ function addReference(){
  save(false);renderAiPane();
 }
 function removeReference(id){snapshot();editor().references=refs().filter(r=>r.id!==id);save(false);renderAiPane()}
+function updateScanBanner(){
+ const banner=$('edAiRunStatus');if(!banner)return;
+ const state=scanState;
+ banner.hidden=!state;
+ if(!state)return;
+ banner.classList.toggle('ed-run-error',state.kind==='error');
+ banner.classList.toggle('ed-run-done',state.kind==='done');
+ $('edAiRunTitle').textContent=state.kind==='error'?'Visual skim failed':
+   state.kind==='done'?'Visual skim complete':'Visual skim running';
+ $('edAiRunMessage').textContent=state.message||'Checking footage…';
+ $('edAiRunBar').style.width=Math.min(100,Math.max(0,Number(state.progress)||0))+'%';
+ banner.querySelector('.ed-run-dismiss').hidden=!!state.active;
+}
+function prepareScanStatus(a,detail){
+ scanState={assetId:a?.id||'',kind:'working',active:true,progress:1,
+  message:'Preparing '+(detail==='detailed'?'Detailed':'Quick')+' visual scan of '+(a?.name||'recording')+'…'};
+ panel='find';renderAiPane();
+ $('edAiPane')?.classList.add('open');
+ updateScanBanner();
+}
+function scanFailure(message){
+ if(!scanState)scanState={assetId:'',active:false,progress:0};
+ scanState.active=false;scanState.kind='error';scanState.progress=0;
+ scanState.message=String(message||'Unknown error');
+ updateScanBanner();
+ $('edAiPane')?.classList.add('open');
+}
 async function withBusy(label,callback){
- if(busy)return;busy=true;const el=$('edAiContent');if(el)el.classList.add('ed-loading');
- try{await callback();}catch(e){toast(e.message||label+' failed')}finally{busy=false;renderAiPane();if(el)el.classList.remove('ed-loading')}
+ if(busy){if(scanState?.active)scanFailure('Another AI operation is already running.');else toast('Another AI operation is already running.');return false}
+ busy=true;const el=$('edAiContent');if(el)el.classList.add('ed-loading');
+ try{await callback();return true}
+ catch(e){
+   const message=e?.message||label+' failed';
+   if(scanState?.active||scanState?.kind==='working')scanFailure(message);
+   else toast(message);
+   return false;
+ }finally{busy=false;renderAiPane();if(el)el.classList.remove('ed-loading');updateScanBanner()}
 }
 async function analyseRef(id){
  const r=refs().find(r=>r.id===id),a=asset(r?.assetId);
- if(!a||!window.ctrlhq?.ai?.editorReference)return toast('Attach a local reference video and connect OpenAI in Settings');
+ if(!a||!window.ctrlhq?.ai?.editorReference)return toast('Attach a local reference video and configure your selected AI provider in Settings');
  await withBusy('Reference analysis',async()=>{
   const style=await window.ctrlhq.ai.editorReference({assetId:a.id,filePath:a.path,title:r.title,notes:r.notes});
   snapshot();r.style=style;save(false);toast('Reference style guide ready');
  });
 }
 async function generateBrief(){
- const i=project();if(!i||!window.ctrlhq?.ai?.editorBrief)return toast('OpenAI is not configured in the installed app');
+ const i=project();if(!i||!window.ctrlhq?.ai?.editorBrief)return toast('Open an installed desktop build with a configured AI provider');
  await withBusy('Creative direction',async()=>{
   const journey=(state.journeys||[]).find(j=>j.id===i.journeyId);
   const payload={project:{title:i.title,premise:i.workshop.premise,promise:i.workshop.viewerPromise,
@@ -467,16 +518,35 @@ async function transcriptScan(id){
  });
 }
 async function scan(id,detail){
- const a=asset(id);if(!a||!window.ctrlhq?.ai?.editorScan)return toast('Choose an imported local video');
+ const a=asset(id);
+ if(!a||!window.ctrlhq?.ai?.editorScan){
+   scanFailure('Choose an imported local video in the installed desktop application.');return;
+ }
+ if(busy){
+   scanFailure('Another analysis is already running.');return;
+ }
  focusedAsset=id;
- await withBusy('Footage scan',async()=>{
+ prepareScanStatus(a,detail);
+ if(!a.path){
+   scanFailure('This footage has no accessible local file path. Relink it in the Footage Pool, then try again.');
+   return;
+ }
+ await withBusy('Visual skim',async()=>{
   const result=await window.ctrlhq.ai.editorScan({assetId:a.id,filePath:a.path,detail,
     goal:editor().brief?.logline||project().workshop.premise||'',
     context:editor().brief?.audiencePromise||''});
-  a.analysis=a.analysis||{};a.analysis.editorScan=result;a.durationSeconds=result.durationSeconds||a.durationSeconds;
+  if(!result||!Array.isArray(result.suggestions))throw new Error('The analysis returned an invalid result. No changes were saved.');
+  a.analysis=a.analysis||{};a.analysis.editorScan=result;
+  a.durationSeconds=result.durationSeconds||a.durationSeconds;
   editor().candidates=[...editor().candidates.filter(c=>c.assetId!==a.id||c.source!=='Detailed visual skim'),
    ...result.suggestions.map(s=>({...s,assetId:a.id}))].slice(-200);
-  save(false);panel='find';renderSources();toast('Sampled '+result.framesInspected+' frames — review the candidates');
+  save(false);
+  panel='find';renderSources();
+  scanState={assetId:a.id,kind:'done',active:false,progress:100,message:
+   'Inspected '+(result.framesInspected||0)+' frames and found '+result.suggestions.length+
+   ' candidate'+(result.suggestions.length===1?'':'s')+'. '+
+   (result.suggestions.length?'Review them under Find clips.':'Try Detailed scan or add a more specific story goal.')};
+  updateScanBanner();$('edAiPane')?.classList.add('open');
  });
 }
 async function buildIndex(){
@@ -549,6 +619,7 @@ window.MathanEdit={
  ruler:e=>seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom),
  snap:v=>updateToggle('snap',v),zoom:changeZoom,fps:v=>updateToggle('fps',num(v)),field:changeClip,verify,
  panel:setPanel,toggleAi,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,transcript:transcriptScan,
+ dismissScan:()=>{if(scanState&&!scanState.active){scanState=null;updateScanBanner()}},
  scanFocused:()=>focusedAsset?scan(focusedAsset,$('edScanDepth')?.value||'quick'):toast('Select a video in the Media bin first'),
  find:findMatches,accept:fromCandidate,ignore,previewCandidate,exportCSV,exportJSON
 };
