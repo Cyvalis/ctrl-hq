@@ -1412,6 +1412,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ai:editor:scan', async (_event, payload) => editorAI.deepScan(payload));
   ipcMain.handle('ai:editor:brief', async (_event, payload) => editorAI.creativeBrief(payload));
   ipcMain.handle('ai:editor:match', async (_event, payload) => editorAI.rankCandidates(payload));
+  ipcMain.handle('ai:editor:critique', async (_event, payload) => editorAI.critiqueTimeline(payload));
   ipcMain.handle('edit:export', async (_event, payload) => {
     const data=payload?.data, filename=payload?.filename;
     if(typeof data!=='string'||data.length>12*1024*1024)throw new Error('Invalid or oversized edit export.');
