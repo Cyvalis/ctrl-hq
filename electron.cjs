@@ -6,6 +6,8 @@ const http = require('http');
 const crypto = require('crypto');
 const SockJS = require('sockjs-client');
 const { autoUpdater } = require('electron-updater');
+const { spawn } = require('child_process');
+const ffmpegStatic = require('ffmpeg-static');
 
 // Keep the legacy CTRL HQ user-data directory during the visible MATHAN HQ rebrand.
 // This preserves workspace state, secure tokens, logs and media references across v0.7.
@@ -349,6 +351,306 @@ function setSecureSecret(key, value) {
   if (value) store[key] = encrypt(value);
   else delete store[key];
   writeSecureStore(store);
+}
+
+
+const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+const OPENAI_TRANSCRIPTIONS_URL = 'https://api.openai.com/v1/audio/transcriptions';
+
+function ffmpegBinary() {
+  const raw = String(ffmpegStatic || '');
+  return raw.includes('app.asar') ? raw.replace('app.asar', 'app.asar.unpacked') : raw;
+}
+
+function safeAnalysisId(value) {
+  return String(value || 'asset').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+}
+
+function analysisFolder(assetId) {
+  return path.join(app.getPath('userData'), 'analysis', safeAnalysisId(assetId));
+}
+
+function sendAiEvent(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('ai:event', payload);
+  } catch {}
+}
+
+function runProcess(command, args, { timeoutMs = 10 * 60 * 1000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let stdout = '', stderr = '', settled = false;
+    const child = spawn(command, args, { windowsHide: true });
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill(); } catch {}
+      reject(new Error('Media analysis timed out.'));
+    }, timeoutMs);
+    child.stdout?.on('data', chunk => { stdout += chunk.toString(); });
+    child.stderr?.on('data', chunk => { stderr += chunk.toString(); });
+    child.on('error', error => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); reject(error);
+    });
+    child.on('close', code => {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      if (code === 0) resolve({ stdout, stderr });
+      else reject(new Error((stderr || stdout || `Process exited with code ${code}`).slice(-5000)));
+    });
+  });
+}
+
+async function probeMediaFile(filePath) {
+  const value = String(filePath || '');
+  if (!value || !fs.existsSync(value)) throw new Error('Footage file could not be found.');
+  const ffmpeg = ffmpegBinary();
+  if (!ffmpeg || !fs.existsSync(ffmpeg)) throw new Error('Bundled FFmpeg is unavailable.');
+  let stderr = '';
+  await new Promise((resolve, reject) => {
+    const child = spawn(ffmpeg, ['-hide_banner', '-i', value], { windowsHide: true });
+    child.stderr.on('data', chunk => { stderr += chunk.toString(); });
+    child.on('error', reject);
+    child.on('close', () => resolve());
+  });
+  const match = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
+  const durationSeconds = match ? (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) : 0;
+  const hasAudio = /Audio:/i.test(stderr);
+  const hasVideo = /Video:/i.test(stderr);
+  return { durationSeconds, hasAudio, hasVideo };
+}
+
+function requireOpenAIKey() {
+  const key = getSecureSecret('openaiApiKey');
+  if (!key) throw new Error('OpenAI API key is not configured in MATHAN HQ Settings.');
+  return key;
+}
+
+async function openAIJson(url, options = {}) {
+  const key = requireOpenAIKey();
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(options.headers || {})
+    }
+  });
+  const text = await response.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  if (!response.ok) throw new Error(data?.error?.message || `OpenAI returned HTTP ${response.status}`);
+  return data;
+}
+
+function responseOutputText(data) {
+  if (typeof data?.output_text === 'string') return data.output_text;
+  for (const item of (data?.output || [])) {
+    for (const part of (item?.content || [])) {
+      if (part?.type === 'output_text' && typeof part.text === 'string') return part.text;
+    }
+  }
+  return '';
+}
+
+function parseModelJson(text, fallback = {}) {
+  let raw = String(text || '').trim().replace(/^\`\`\`json\s*/i, '').replace(/\`\`\`$/i, '').trim();
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+async function extractAudioChunks(filePath, assetId) {
+  const dir = path.join(analysisFolder(assetId), 'audio');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of fs.readdirSync(dir)) {
+    if (/^chunk-\d+\.mp3$/i.test(name)) try { fs.unlinkSync(path.join(dir, name)); } catch {}
+  }
+  const pattern = path.join(dir, 'chunk-%03d.mp3');
+  await runProcess(ffmpegBinary(), [
+    '-y', '-hide_banner', '-loglevel', 'error', '-i', filePath,
+    '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k',
+    '-f', 'segment', '-segment_time', '480', '-reset_timestamps', '1', pattern
+  ], { timeoutMs: 30 * 60 * 1000 });
+  return fs.readdirSync(dir).filter(x => /^chunk-\d+\.mp3$/i.test(x)).sort().map(x => path.join(dir, x));
+}
+
+async function transcribeChunk(filePath, baseOffsetSeconds) {
+  const buffer = await fs.promises.readFile(filePath);
+  if (buffer.length > 25 * 1024 * 1024) throw new Error('Extracted audio chunk exceeded the transcription file limit.');
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: 'audio/mpeg' }), path.basename(filePath));
+  form.append('model', 'gpt-4o-transcribe-diarize');
+  form.append('response_format', 'diarized_json');
+  form.append('chunking_strategy', 'auto');
+  const data = await openAIJson(OPENAI_TRANSCRIPTIONS_URL, { method: 'POST', body: form });
+  return (Array.isArray(data?.segments) ? data.segments : []).map((segment, index) => ({
+    id: `seg-${Math.round(baseOffsetSeconds)}-${index}`,
+    speaker: String(segment?.speaker || 'speaker'),
+    text: String(segment?.text || '').trim(),
+    start: baseOffsetSeconds + Math.max(0, Number(segment?.start || 0)),
+    end: baseOffsetSeconds + Math.max(0, Number(segment?.end || segment?.start || 0))
+  })).filter(segment => segment.text);
+}
+
+async function extractSampleFrames(filePath, assetId, durationSeconds, maxFrames = 10) {
+  const dir = path.join(analysisFolder(assetId), 'frames');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of fs.readdirSync(dir)) {
+    if (/^frame-\d+\.jpg$/i.test(name)) try { fs.unlinkSync(path.join(dir, name)); } catch {}
+  }
+  const duration = Math.max(1, Number(durationSeconds || 0));
+  const count = Math.max(3, Math.min(maxFrames, duration < 180 ? 5 : maxFrames));
+  const points = Array.from({ length: count }, (_, i) => Math.max(0, duration * ((i + 0.5) / count)));
+  const frames = [];
+  for (let i = 0; i < points.length; i++) {
+    const file = path.join(dir, `frame-${String(i).padStart(3, '0')}.jpg`);
+    await runProcess(ffmpegBinary(), [
+      '-y', '-hide_banner', '-loglevel', 'error', '-ss', String(points[i]), '-i', filePath,
+      '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '5', file
+    ], { timeoutMs: 2 * 60 * 1000 });
+    if (fs.existsSync(file)) frames.push({ file, second: points[i], index: i });
+  }
+  return frames;
+}
+
+function storyContextText(context = {}) {
+  return [
+    context.journeyTitle ? `Journey: ${context.journeyTitle}` : '',
+    context.premise ? `Story premise: ${context.premise}` : '',
+    context.chapter ? `Current chapter: ${context.chapter}` : '',
+    Array.isArray(context.openThreads) && context.openThreads.length ? `Open threads: ${context.openThreads.join(' | ')}` : '',
+    context.nextRecordingGoal ? `Next recording goal: ${context.nextRecordingGoal}` : '',
+    Array.isArray(context.storyBeats) && context.storyBeats.length ? `Existing story beats: ${context.storyBeats.join(' | ')}` : ''
+  ].filter(Boolean).join('\n');
+}
+
+async function suggestTranscriptCandidates(segments, context = {}) {
+  if (!segments.length) return { suggestions: [], voNeeds: [] };
+  const compact = segments.slice(0, 1800).map(s => `[${s.id}] ${s.start.toFixed(1)}-${s.end.toFixed(1)} ${s.speaker}: ${s.text}`).join('\n');
+  const prompt = `You are a conservative assistant helping a video creator skim their own footage.
+Use ONLY the transcript evidence below. Never invent gameplay events or claims.
+Find concise candidates that could be useful as A-roll, a strong spoken line, a reaction, setup, failure, progress, payoff, or context.
+Also identify voiceover/context gaps that would help connect the existing story. VO suggestions must be framed as topics or draft wording, never as evidence that an event happened.
+Return JSON only with:
+{"suggestions":[{"segmentId":"...","kind":"A-roll|Spoken line|Reaction|Story beat","role":"Hook|Setup|Failure|Progress|Turning point|Payoff|Conclusion","title":"...","reason":"...","quote":"..."}],"voNeeds":[{"afterRole":"...","topic":"...","draft":"...","reason":"..."}]}
+Maximum 14 suggestions and 6 VO needs.
+
+${storyContextText(context)}
+
+TRANSCRIPT:
+${compact}`;
+  const data = await openAIJson(OPENAI_RESPONSES_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'gpt-6-luna', reasoning: { effort: 'low' }, input: prompt })
+  });
+  return parseModelJson(responseOutputText(data), { suggestions: [], voNeeds: [] });
+}
+
+async function analyzeVisualFrames(frames, context = {}) {
+  if (!frames.length) return { summary: '', shots: [] };
+  const content = [{
+    type: 'input_text',
+    text: `You are conservatively skimming sparse sampled frames from creator footage. These frames are NOT continuous video.
+Label visually useful A-roll/B-roll possibilities without claiming events that cannot be seen.
+Prefer descriptions like establishing gameplay, traversal, inventory/menu, combat-looking frame, environment, facecam/reaction, preparation, UI-heavy, clean B-roll.
+Return JSON only:
+{"summary":"...","shots":[{"frameIndex":0,"role":"A-roll|B-roll","label":"...","reason":"...","confidence":"low|medium|high"}]}
+Maximum 10 shots.
+
+${storyContextText(context)}`
+  }];
+  for (const frame of frames) {
+    const base64 = (await fs.promises.readFile(frame.file)).toString('base64');
+    content.push({ type: 'input_image', image_url: `data:image/jpeg;base64,${base64}`, detail: 'low' });
+  }
+  const data = await openAIJson(OPENAI_RESPONSES_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'gpt-6-luna', reasoning: { effort: 'low' }, input: [{ role: 'user', content }] })
+  });
+  const parsed = parseModelJson(responseOutputText(data), { summary: '', shots: [] });
+  parsed.shots = (Array.isArray(parsed.shots) ? parsed.shots : []).map(shot => {
+    const frame = frames[Math.max(0, Math.min(frames.length - 1, Number(shot.frameIndex || 0)))];
+    return { ...shot, second: frame?.second ?? 0 };
+  });
+  return parsed;
+}
+
+async function analyzeFootage(payload = {}) {
+  const assetId = safeAnalysisId(payload.assetId);
+  const filePath = String(payload.filePath || '');
+  if (!filePath || !fs.existsSync(filePath)) throw new Error('Footage file could not be found.');
+  requireOpenAIKey();
+  const meta = await probeMediaFile(filePath);
+  const context = payload.context || {};
+  const folder = analysisFolder(assetId);
+  fs.mkdirSync(folder, { recursive: true });
+  sendAiEvent({ assetId, phase: 'prepare', progress: 5, message: 'Preparing footage skim…' });
+
+  let segments = [];
+  if (meta.hasAudio) {
+    sendAiEvent({ assetId, phase: 'audio', progress: 10, message: 'Extracting lightweight audio chunks…' });
+    const chunks = await extractAudioChunks(filePath, assetId);
+    for (let i = 0; i < chunks.length; i++) {
+      sendAiEvent({ assetId, phase: 'transcribe', progress: 15 + Math.round((i / Math.max(1, chunks.length)) * 45), message: `Transcribing audio ${i + 1}/${chunks.length}…` });
+      const rows = await transcribeChunk(chunks[i], i * 480);
+      segments.push(...rows);
+    }
+    await fs.promises.writeFile(path.join(folder, 'transcript.json'), JSON.stringify({ assetId, segments }, null, 2), 'utf8');
+  }
+
+  sendAiEvent({ assetId, phase: 'story', progress: 64, message: 'Finding useful spoken moments…' });
+  const transcriptIdeas = segments.length ? await suggestTranscriptCandidates(segments, context) : { suggestions: [], voNeeds: [] };
+
+  let visual = { summary: '', shots: [] };
+  if (meta.hasVideo) {
+    sendAiEvent({ assetId, phase: 'frames', progress: 72, message: 'Sampling a small set of frames…' });
+    const frames = await extractSampleFrames(filePath, assetId, meta.durationSeconds, 10);
+    sendAiEvent({ assetId, phase: 'vision', progress: 84, message: 'Looking for useful A-roll and B-roll…' });
+    visual = await analyzeVisualFrames(frames, context);
+  }
+
+  const byId = new Map(segments.map(s => [s.id, s]));
+  const speechSuggestions = (Array.isArray(transcriptIdeas.suggestions) ? transcriptIdeas.suggestions : []).map(s => {
+    const source = byId.get(s.segmentId);
+    return {
+      id: `ai-speech-${crypto.randomUUID()}`,
+      source: 'AI transcript skim',
+      kind: String(s.kind || 'Spoken line'),
+      role: String(s.role || 'Progress'),
+      title: String(s.title || source?.text || 'Transcript candidate'),
+      reason: String(s.reason || ''),
+      quote: String(s.quote || source?.text || ''),
+      start: source?.start ?? null,
+      end: source?.end ?? null,
+      confidence: 'candidate'
+    };
+  });
+  const visualSuggestions = (Array.isArray(visual.shots) ? visual.shots : []).map(s => ({
+    id: `ai-visual-${crypto.randomUUID()}`,
+    source: 'AI visual skim',
+    kind: String(s.role || 'B-roll'),
+    role: String(s.role || 'B-roll'),
+    title: String(s.label || 'Visual candidate'),
+    reason: String(s.reason || ''),
+    quote: '',
+    start: Number(s.second || 0),
+    end: Number(s.second || 0) + 8,
+    confidence: String(s.confidence || 'low')
+  }));
+  const result = {
+    version: 1,
+    analyzedAt: new Date().toISOString(),
+    durationSeconds: meta.durationSeconds,
+    transcriptSegmentCount: segments.length,
+    transcriptRef: path.join('analysis', assetId, 'transcript.json'),
+    summary: String(visual.summary || ''),
+    suggestions: [...speechSuggestions, ...visualSuggestions],
+    voNeeds: Array.isArray(transcriptIdeas.voNeeds) ? transcriptIdeas.voNeeds : [],
+    models: { transcription: 'gpt-4o-transcribe-diarize', story: 'gpt-6-luna', vision: 'gpt-6-luna' }
+  };
+  await fs.promises.writeFile(path.join(folder, 'analysis.json'), JSON.stringify(result, null, 2), 'utf8');
+  sendAiEvent({ assetId, phase: 'done', progress: 100, message: 'Footage skim complete.' });
+  return result;
 }
 
 const UPDATE_REPO = 'Cyvalis/ctrl-hq';
@@ -1012,6 +1314,8 @@ app.whenReady().then(() => {
       callback(null);
     }
   });
+  try { app.setAppUserModelId('uk.ctrlbxt.ctrlhq'); } catch {}
+
   ipcMain.handle('native:info', () => ({
     platform: process.platform,
     version: app.getVersion(),
@@ -1050,16 +1354,62 @@ app.whenReady().then(() => {
   ipcMain.handle('updates:install', async (_event, { version }) => installCtrlHqUpdate(version));
 
   ipcMain.handle('native:secret:get', (_event, key) => {
-    const allowed = new Set(['obsPassword', 'youtubeApiKey']);
+    const allowed = new Set(['obsPassword', 'youtubeApiKey', 'openaiApiKey']);
     if (!allowed.has(String(key))) throw new Error('Unsupported secure setting.');
     return getSecureSecret(String(key));
   });
 
   ipcMain.handle('native:secret:set', (_event, { key, value }) => {
-    const allowed = new Set(['obsPassword', 'youtubeApiKey']);
+    const allowed = new Set(['obsPassword', 'youtubeApiKey', 'openaiApiKey']);
     if (!allowed.has(String(key))) throw new Error('Unsupported secure setting.');
     setSecureSecret(String(key), String(value || ''));
     return true;
+  });
+
+  ipcMain.handle('ai:status', () => ({
+    configured: !!getSecureSecret('openaiApiKey'),
+    ffmpegAvailable: !!ffmpegBinary() && fs.existsSync(ffmpegBinary()),
+    transcriptionModel: 'gpt-4o-transcribe-diarize',
+    skimModel: 'gpt-6-luna'
+  }));
+
+  ipcMain.handle('ai:configure', async (_event, apiKey) => {
+    const value = String(apiKey || '').trim();
+    if (!value) {
+      setSecureSecret('openaiApiKey', '');
+      return { configured: false };
+    }
+    const response = await fetch('https://api.openai.com/v1/models/gpt-6-luna', {
+      headers: { Authorization: `Bearer ${value}` }
+    });
+    if (!response.ok) {
+      let detail = '';
+      try { detail = (await response.json())?.error?.message || ''; } catch {}
+      throw new Error(detail || 'OpenAI API key could not be validated.');
+    }
+    setSecureSecret('openaiApiKey', value);
+    appendLog('info', 'OpenAI footage intelligence configured');
+    return { configured: true };
+  });
+
+  ipcMain.handle('ai:probe', async (_event, filePath) => probeMediaFile(filePath));
+  ipcMain.handle('ai:analyze', async (_event, payload) => {
+    appendLog('info', 'Footage skim started', { assetId: payload?.assetId, file: path.basename(String(payload?.filePath || '')) });
+    try {
+      const result = await analyzeFootage(payload || {});
+      appendLog('info', 'Footage skim completed', { assetId: payload?.assetId, suggestions: result.suggestions?.length || 0 });
+      return result;
+    } catch (error) {
+      appendLog('error', 'Footage skim failed', { assetId: payload?.assetId, message: error?.message });
+      sendAiEvent({ assetId: safeAnalysisId(payload?.assetId), phase: 'error', progress: 0, message: error?.message || 'Footage skim failed.' });
+      throw error;
+    }
+  });
+
+  ipcMain.handle('ai:transcript', async (_event, assetId) => {
+    const file = path.join(analysisFolder(assetId), 'transcript.json');
+    if (!fs.existsSync(file)) return { segments: [] };
+    return JSON.parse(await fs.promises.readFile(file, 'utf8'));
   });
 
   ipcMain.handle('preview:listSources', async () => {
