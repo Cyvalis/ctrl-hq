@@ -1,3 +1,38 @@
+# MATHAN HQ v0.10.0 — AI Edit Studio
+
+v0.10 introduces a non-destructive Resolve-inspired **Edit Studio** and an AI-assisted video director.
+
+## From video idea to edit plan
+
+Use **Stories → Open Edit Studio** or **Story Room → Open Edit Studio**.
+
+1. **Vision:** Press *Build creative direction*. The assistant uses video premise, Journey chapter/open threads, available footage and references to propose one story, viewer promise, act structure, pacing, B-roll coverage, VO prompts and missing pickups. Nothing enters the edit without user action.
+2. **References:** Add an inspiration by name, notes and optional URL. A URL alone is not watched. For automatic style analysis, attach an accessible local reference video from the Footage Pool. The app extracts ten sparse low-resolution frames and approximate cut cadence from up to the first three minutes, then summarises transferable editing principles. It does not infer exact dialogue, story beats, soundtrack or full-film rhythm.
+3. **Footage:** Import local files or reuse existing Footage Pool recordings including off-stream footage. The v0.9 light skim/transcript index is reused. An optional Quick (16 frames) or Detailed (48 frames) visual skim gives suggested review windows, not verified segment boundaries.
+4. **Find clips:** Enter a story question such as "Where do I finally stop getting lost?" The assistant ranks stored transcript and visual candidates, returns original source IDs/timestamps and suggests placement and pacing. Unknown candidate IDs are discarded.
+5. **Timeline:** Drag original files or accepted candidates into V1 (main footage), V2 (B-roll), A1 (voiceover/audio) or N1 (notes/graphics). Move, trim, split, snap, inspect and undo. Original media is never modified.
+6. **Handoff:** Export a CSV shot list with timeline and source IN/OUT ranges, or a complete JSON edit plan. Continue assembly, sound, effects and rendering in DaVinci Resolve.
+
+### Scope and limitations
+
+This is not a DaVinci Resolve replacement or native Resolve project generator. It provides an interactive editing decision timeline and original-source monitor, but does not composite the tracks into a rendered video. When overlapping tracks exist, the source monitor previews one selected original at a time. Some codec-specific files that cannot play in Electron may still be scannable through bundled FFmpeg.
+
+AI works from supplied notes, transcripts and selected video frames; a four-hour video is NOT watched frame by frame. Sparse screenshots alone cannot prove audio, exact action or transitions. AI-origin suggestions are unverified until reviewed.
+
+### Privacy and costs
+
+The features are optional and use the same encrypted OpenAI API key under Settings → Footage intelligence. Original media stays local; when you explicitly request analysis, low-resolution frames and relevant supplied text are sent to the API. Existing transcript skims also upload compressed audio chunks. Detailed skim can incur higher API usage charges.
+
+### Migration safety
+
+- Existing Story Room beats become timeline clips once, using stable linked beat IDs, without duplicates on reopen.
+- Existing storyboard beats, source evidence, Footage Pool assets, streams and Journeys remain intact.
+- Editor data lives under each video's workshop.editStudio in the existing ctrl-hq-state-v6 workspace.
+- The Windows app ID and %APPDATA%/ctrl-hq profile path are unchanged.
+- Editor undo/redo is session-local and saved project state persists.
+
+---
+
 # MATHAN HQ v0.9.1 — Responsive & Configurable Workspace
 
 v0.9.1 is a usability and feature-purpose pass, not another feature-expansion release.
