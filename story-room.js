@@ -482,13 +482,13 @@
       '<label class="field"><span>Vision / frame model</span><select onchange="srSetLocalModel(\'visionModel\',this.value)">'+optionList('vision')+'</select></label></div>'+
       '<div class="ai-models"><span>Install models from PowerShell:</span><code>ollama pull qwen3:8b</code><code>ollama pull qwen3-vl:8b</code><code>ollama pull gemma3:4b</code></div>'+
       '<div class="divider"></div><strong>Optional: free offline transcription with whisper.cpp</strong>'+whisper;
-    const cloudView='<div class="review-copy"><b>Paid API mode is active.</b> Transcriptions, creative briefs, sampled reference frames and footage intelligence use your OpenAI API account and may incur charges.</div>'+
+    const cloudView='<div class="review-copy"><b>Paid API mode is active.</b> Transcriptions, creative briefs, sampled reference frames and footage intelligence use your OpenAI API account and may incur charges. The key is encrypted in Windows secure storage.</div>'+
       '<div class="api-key-row"><input id="srApiKey" type="password" autocomplete="off" placeholder="OpenAI API key" />'+
       '<button class="primary" onclick="srConfigureAI()">Save key</button>'+(srAiStatus.configured?'<button class="ghost" onclick="srDisconnectAI()">Remove key</button>':'')+'</div>'+
       '<div class="ai-models"><span>Text / vision: gpt-4.1-mini</span><span>Transcription: gpt-4o-transcribe-diarize</span></div>';
     panel.innerHTML='<div class="panel-top"><div><div class="eyebrow">AI provider</div><h3>Local AI by default. No token bills.</h3></div>'+
       '<span class="pill '+(srAiStatus.ready?'good':'')+'">'+(srAiStatus.ready?'READY':'SETUP NEEDED')+'</span></div>'+
-      '<p class="review-copy">Choose how MATHAN HQ runs its creative director, footage analysis and editing assistant. AI suggestions always require your approval.</p>'+
+      '<p class="review-copy">Choose how MATHAN HQ runs its creative director, footage analysis and editing assistant. Suggestions never enter a story until you accept them.</p>'+
       providerRow+(local?localView:cloudView)+
       '<div class="privacy-note"><b>Privacy:</b> Ollama mode makes requests only to your local Ollama server and never silently switches to a paid service. Local model inference consumes computer resources and electricity. Whisper is an optional separate dependency.</div>';
     const update=document.querySelector('#updateSettingsPanel');
