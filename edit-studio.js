@@ -162,7 +162,8 @@ function renderSources(){
   '<strong title="'+safe(a.name)+'">'+safe(a.name)+'</strong><small>'+safe(a.footageRole||a.kind)+' · '+(a.durationSeconds?sec(a.durationSeconds):'Duration unknown')+'</small>'+
   '<div class="ed-source-actions"><button onclick="MathanEdit.source(\''+a.id+'\')">Preview</button><button onclick="MathanEdit.add(\''+a.id+'\',\'V1\')">＋ Main</button>'+
   '<button onclick="MathanEdit.add(\''+a.id+'\',\'V2\')">＋ B-roll</button>'+
-  '<button onclick="MathanEdit.scan(\''+a.id+'\',\'quick\')">Skim</button></div></article>').join(''):
+  '<button onclick="MathanEdit.scan(\''+a.id+'\',\'quick\')">Visual skim</button>'+
+  '<button onclick="MathanEdit.transcript(\''+a.id+'\')">Transcript + skim</button></div></article>').join(''):
   '<div class="ed-no-preview">Import footage or associate existing Footage Pool recordings with this Journey.</div>';
 }
 function trackRuler(width,zoom){
@@ -449,6 +450,22 @@ async function critiqueCut(){
   snapshot();ed.critique=result;save(false);panel='brief';toast('Timeline critique updated');
  });
 }
+async function transcriptScan(id){
+ const a=asset(id);
+ if(!a||!a.path||!window.ctrlhq?.ai?.analyze)return toast('Choose a locally imported recording');
+ await withBusy('Transcript skim',async()=>{
+  const i=project(),journey=(state.journeys||[]).find(j=>j.id===i.journeyId);
+  const old=a.analysis||{};
+  const result=await window.ctrlhq.ai.analyze({assetId:a.id,filePath:a.path,context:{
+   journeyTitle:journey?.title||'',premise:i.workshop.premise||'',
+   chapter:journey?.chapter||'',openThreads:journey?.openThreads||[],
+   storyBeats:i.workshop.beats.map(b=>(b.narrativeRole||b.type||'Beat')+': '+(b.label||'')).slice(0,30)
+  }});
+  a.analysis={...old,...result,editorScan:old.editorScan};
+  a.durationSeconds=num(result.durationSeconds)||a.durationSeconds;
+  save(false);renderSources();toast('Transcript indexed. Use Find clips to match spoken moments.');
+ });
+}
 async function scan(id,detail){
  const a=asset(id);if(!a||!window.ctrlhq?.ai?.editorScan)return toast('Choose an imported local video');
  focusedAsset=id;
@@ -531,7 +548,7 @@ window.MathanEdit={
  seek,skip:v=>seek(playhead+v),play,lane:e=>{if(e.target.classList.contains('ed-track-lane'))seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom)},
  ruler:e=>seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom),
  snap:v=>updateToggle('snap',v),zoom:changeZoom,fps:v=>updateToggle('fps',num(v)),field:changeClip,verify,
- panel:setPanel,toggleAi,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,
+ panel:setPanel,toggleAi,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,transcript:transcriptScan,
  scanFocused:()=>focusedAsset?scan(focusedAsset,$('edScanDepth')?.value||'quick'):toast('Select a video in the Media bin first'),
  find:findMatches,accept:fromCandidate,ignore,previewCandidate,exportCSV,exportJSON
 };
