@@ -6,6 +6,7 @@ const Core=window.MathanEditCore;
 if(!Core)return;
 let projectId='',selectedClip='',focusedAsset='',panel='brief',playhead=0,playing=false;
 let sceneUrl=null,monitorAsset='',dragging=null,sourceFilter='',busy=false;
+let previewMode='timeline',activeTimelineClip='',monitorSerial=0,monitorLoading=false,frameHandle=0,lastTick=0;
 let history={undo:[],redo:[]},selectedTabFromContext='brief';
 let scanState=null,unsubscribeAiEvents=null;
 const safe=(text)=>esc(String(text??''));
@@ -109,7 +110,7 @@ function splitClip(){
 }
 function editOpen(id){
  const i=state.items.find(i=>i.id===id&&i.type==='Video');if(!i)return;
- projectId=id;ensure(i);selectedClip='';playhead=0;focusedAsset=i.assetIds?.[0]||'';panel='brief';history={undo:[],redo:[]};
+ projectId=id;ensure(i);selectedClip='';playhead=0;previewMode='timeline';activeTimelineClip='';monitorSerial++;focusedAsset=i.assetIds?.[0]||'';panel='brief';history={undo:[],redo:[]};
  scanState=null;
  if(unsubscribeAiEvents){unsubscribeAiEvents();unsubscribeAiEvents=null}
  if(window.ctrlhq?.ai?.onEvent)unsubscribeAiEvents=window.ctrlhq.ai.onEvent(ev=>{
@@ -167,7 +168,7 @@ function renderShell(){
  '<select id="edFPS" onchange="MathanEdit.fps(this.value)">'+[24,25,30,60].map(f=>'<option value="'+f+'" '+(ed.fps===f?'selected':'')+'>'+f+' FPS</option>').join('')+'</select></div>'+
  '<div class="ed-track-scroll" id="edTrackScroll"><div class="ed-tracks-body" id="edTracksBody"></div></div>'+
  '<div class="ed-timeline-summary" id="edPaceSummary"></div></div></div>';
- renderSources();renderTimeline();renderAiPane();attachMonitor();
+ renderSources();renderTimeline();renderAiPane();attachMonitor();syncTimelineMedia(false);
 }
 function sources(){
  const i=project(),ids=new Set([...(i?.assetIds||[]),...editor().clips.map(c=>c.sourceAssetId)]);
@@ -227,61 +228,146 @@ function updateTransport(){
 }
 function attachMonitor(){
  const v=$('edVideo');if(!v)return;
+ v.controls=false;v.playsInline=true;
  v.ontimeupdate=()=>{
-  const clip=editor()?.clips.find(c=>c.id===selectedClip);
-  if(clip&&monitorAsset===clip.sourceAssetId){
-   playhead=Math.min(Core.length(editor()),clip.timelineStart+Math.max(0,v.currentTime-clip.sourceInSeconds));
-   updateTransport();
-  }
+   if(previewMode!=='timeline'||!playing)return;
+   const c=Core.videoAt(editor(),playhead);
+   if(!c||c.id!==activeTimelineClip||monitorAsset!==c.sourceAssetId)return;
+   const next=c.timelineStart+Math.max(0,v.currentTime-c.sourceInSeconds);
+   if(next>=c.timelineStart+Core.duration(c)-.035){
+     playhead=Math.min(Core.length(editor()),c.timelineStart+Core.duration(c));
+     syncTimelineMedia(true);
+   }else if(next>=c.timelineStart-.1){playhead=Math.max(playhead,next);updateTransport()}
  };
- v.onended=()=>{playing=false};
- v.onerror=()=>{if($('edSourceHint'))$('edSourceHint').textContent='Preview codec unsupported here; footage remains available for FFmpeg analysis.'};
+ v.onended=()=>{
+   if(previewMode!=='timeline'){playing=false;return}
+   if(!playing)return;
+   const c=Core.videoAt(editor(),playhead);
+   if(c){playhead=c.timelineStart+Core.duration(c);syncTimelineMedia(true)}
+ };
+ v.onerror=()=>{
+   if($('edSourceHint'))$('edSourceHint').textContent='This source cannot play in Electron. Relink or transcode a preview; Resolve export still uses originals.';
+   if(playing)pausePreview();
+ };
 }
-function pausePreview(){const v=$('edVideo');if(v){v.pause();playing=false}}
-async function loadSource(id,seconds=0){
+function pausePreview(){
+ playing=false;monitorSerial++;
+ if(frameHandle){cancelAnimationFrame(frameHandle);frameHandle=0}
+ const v=$('edVideo');if(v)v.pause();
+}
+async function loadSource(id,seconds=0,opts={}){
  const a=asset(id),v=$('edVideo');if(!a||!v)return;
- pausePreview();focusedAsset=id;
+ if(!opts.timeline){pausePreview();previewMode='source';activeTimelineClip='';v.controls=true}
+ else{previewMode='timeline';v.controls=false}
+ const serial=++monitorSerial;
+ focusedAsset=id;
  try{
-  let url;
-  if(a.storage==='path'&&isNative()&&window.ctrlhq?.media){
-   if(!await window.ctrlhq.media.exists(a.path))throw new Error('Original footage moved. Relink it in Footage Pool.');
-   url=await window.ctrlhq.media.fileUrl(a.path);
-  }else{
-   const blob=await getBlob(a.id);
-   if(!blob)throw new Error('Source footage unavailable.');
-   if(sceneUrl)URL.revokeObjectURL(sceneUrl);
-   sceneUrl=URL.createObjectURL(blob);url=sceneUrl;
-  }
-  if(monitorAsset!==id||v.getAttribute('src')!==url){v.src=url;v.hidden=false;monitorAsset=id;
-   if($('edNoPreview'))$('edNoPreview').hidden=true}
-  const seek=()=>{try{v.currentTime=Math.max(0,seconds)}catch{}};
-  if(v.readyState>=1)seek();else v.onloadedmetadata=seek;
-  if($('edMonitorAsset'))$('edMonitorAsset').textContent=a.name;
-  if($('edSourceHint'))$('edSourceHint').textContent='Original source · '+sec(seconds);
+   let url;
+   if(a.storage==='path'&&isNative()&&window.ctrlhq?.media){
+     if(!await window.ctrlhq.media.exists(a.path))throw new Error('Original footage moved. Relink it in Footage Pool.');
+     url=await window.ctrlhq.media.fileUrl(a.path);
+   }else{
+     const blob=await getBlob(a.id);
+     if(!blob)throw new Error('Source footage unavailable.');
+     if(sceneUrl)URL.revokeObjectURL(sceneUrl);
+     sceneUrl=URL.createObjectURL(blob);url=sceneUrl;
+   }
+   if(serial!==monitorSerial||!editor())return;
+   const changed=monitorAsset!==id||v.getAttribute('src')!==url;
+   if(changed){v.src=url;monitorAsset=id}
+   v.hidden=false;
+   if($('edNoPreview'))$('edNoPreview').hidden=true;
+   const seek=()=>{
+     if(serial!==monitorSerial)return;
+     try{v.currentTime=Math.max(0,seconds)}catch{}
+     if(opts.autoplay&&playing&&previewMode==='timeline')
+       v.play().catch(()=>{if(playing)pausePreview();toast('This source cannot play in the app')});
+   };
+   if(v.readyState>=1)seek();else v.onloadedmetadata=seek;
+   if($('edMonitorAsset'))$('edMonitorAsset').textContent=a.name;
+   if($('edSourceHint'))$('edSourceHint').textContent=
+     opts.timeline?'Timeline · uppermost picture layer (audio mixing and overlays in Resolve)':
+      'Source preview · full original recording';
  }catch(e){
-  v.hidden=true;if($('edNoPreview')){$('edNoPreview').hidden=false;$('edNoPreview').textContent=e.message||'Preview unavailable'}
+   if(serial!==monitorSerial)return;
+   v.hidden=true;v.pause();
+   if($('edNoPreview')){$('edNoPreview').hidden=false;$('edNoPreview').textContent=e.message||'Preview unavailable'}
+   if(opts.timeline&&playing)pausePreview();
+ }finally{
+   if(serial===monitorSerial)monitorLoading=false;
+   if(!opts.timeline)renderSources();
  }
- renderSources();
+}
+function syncTimelineMedia(autoplay=false){
+ const ed=editor(),v=$('edVideo');if(!ed||!v)return;
+ const c=Core.videoAt(ed,playhead);
+ previewMode='timeline';v.controls=false;
+ if(!c){
+   activeTimelineClip='';monitorSerial++;monitorLoading=false;v.pause();v.hidden=true;
+   if($('edNoPreview')){$('edNoPreview').hidden=false;
+     $('edNoPreview').textContent='Timeline gap · no video at '+sec(playhead)}
+   if($('edMonitorAsset'))$('edMonitorAsset').textContent='Timeline gap';
+   if($('edSourceHint'))$('edSourceHint').textContent='Gaps are intentional black frames.';
+   updateTransport();return;
+ }
+ const timestamp=c.sourceInSeconds+Math.max(0,playhead-c.timelineStart);
+ if(c.id===activeTimelineClip&&monitorAsset===c.sourceAssetId&&!v.hidden){
+   if(Math.abs(v.currentTime-timestamp)>.2)try{v.currentTime=timestamp}catch{}
+   if(autoplay&&playing&&v.paused&&!monitorLoading)v.play().catch(()=>pausePreview());
+   updateTransport();return;
+ }
+ activeTimelineClip=c.id;monitorLoading=true;
+ loadSource(c.sourceAssetId,timestamp,{timeline:true,autoplay});
+ updateTransport();
+}
+function timelineTick(now){
+ frameHandle=0;
+ if(!playing||previewMode!=='timeline'||!editor())return;
+ const ed=editor(),v=$('edVideo'),dt=Math.max(0,Math.min(.15,(now-lastTick)/1000||0));
+ lastTick=now;
+ if(playhead>=Core.length(ed)-.01){playhead=Core.length(ed);pausePreview();updateTransport();return}
+ const c=Core.videoAt(ed,playhead);
+ if(!c){
+   playhead=Math.min(Core.length(ed),playhead+dt);
+   const next=Core.videoAt(ed,playhead);
+   if(next)syncTimelineMedia(true);else updateTransport();
+ }else if(c.id!==activeTimelineClip){
+   syncTimelineMedia(true);
+ }else if(!monitorLoading&&v&&!v.hidden&&v.readyState>=2&&!v.paused){
+   const actual=c.timelineStart+Math.max(0,v.currentTime-c.sourceInSeconds);
+   if(actual>=c.timelineStart+Core.duration(c)-.035){
+     playhead=c.timelineStart+Core.duration(c);syncTimelineMedia(true);
+   }else if(actual>=c.timelineStart-.1){playhead=Math.max(playhead,actual);updateTransport()}
+ }
+ if(playing)frameHandle=requestAnimationFrame(timelineTick);
 }
 function chooseClip(id){
- selectedClip=id;
+ pausePreview();selectedClip=id;
  const c=editor()?.clips.find(c=>c.id===id);
- if(c){playhead=c.timelineStart;if(c.sourceAssetId)loadSource(c.sourceAssetId,c.sourceInSeconds);}
+ if(c){playhead=c.timelineStart;syncTimelineMedia(false)}
  renderTimeline();renderInspector();
 }
 function selectTime(t){
  const ed=editor();if(!ed)return;
- playhead=Math.max(0,Math.min(Core.length(ed)+10,num(t)));
- const clip=Core.topAt(ed,playhead);
- if(clip?.sourceAssetId){
-  selectedClip=clip.id;
-  const sourceTime=clip.sourceInSeconds+(playhead-clip.timelineStart);
-  loadSource(clip.sourceAssetId,sourceTime);
- }
+ playhead=Math.max(0,Math.min(Core.length(ed),num(t)));
+ syncTimelineMedia(playing);
  updateTransport();renderInspector();
 }
 function seek(t){selectTime(t)}
-function play(){const v=$('edVideo');if(!v||v.hidden)return toast('Choose a supported local source to preview');if(v.paused){v.play().then(()=>playing=true).catch(()=>toast('This source cannot be played in the app'))}else pausePreview()}
+function play(){
+ const v=$('edVideo');if(!v)return;
+ if(previewMode==='source'){
+   if(v.hidden)return toast('Select a local source first');
+   if(v.paused)v.play().catch(()=>toast('Source preview cannot play'));else v.pause();
+   return;
+ }
+ if(playing){pausePreview();return}
+ const ed=editor();if(!ed||!ed.clips.length)return toast('Add clips to the timeline first');
+ if(playhead>=Core.length(ed)-.01)playhead=0;
+ playing=true;lastTick=performance.now();
+ syncTimelineMedia(true);
+ frameHandle=requestAnimationFrame(timelineTick);
+}
 function drop(event,track){
  event.preventDefault();
  const type=event.dataTransfer.getData('application/x-mathan-type'),id=event.dataTransfer.getData('text/plain');
