@@ -662,7 +662,7 @@ test('AI transcripts are derived filesystem data rather than workspace transcrip
   assert.match(electron, /transcript\.json/);
   assert.match(electron, /analysis\.json/);
   assert.match(electron, /app\.getPath\('userData'\), 'analysis'/);
-  assert.match(storyRoom, /transcriptSegmentCount/);
+  assert.match(electron, /transcriptSegmentCount: segments\.length/);
   assert.doesNotMatch(storyRoom, /analysis\.segments\s*=/);
 });
 
