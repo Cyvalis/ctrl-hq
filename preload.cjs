@@ -47,7 +47,10 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     listSources: () => ipcRenderer.invoke('preview:listSources'),
     selectSource: (sourceId) => ipcRenderer.invoke('preview:selectSource', sourceId)
   },
-  editing: { export: (payload) => ipcRenderer.invoke('edit:export', payload) },
+  editing: {
+    export: (payload) => ipcRenderer.invoke('edit:export', payload),
+    resolve: (payload) => ipcRenderer.invoke('edit:resolve', payload)
+  },
   media: {
     pickFiles: () => ipcRenderer.invoke('media:pick'),
     relink: (filePath) => ipcRenderer.invoke('media:relink', filePath),
