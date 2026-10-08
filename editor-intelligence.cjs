@@ -235,6 +235,7 @@ function createEditorIntelligence(deps){
         result.push({id:item.id,stage,position:bounded(item.position,0,100),
           reason:clean(item.reason,190)});
       }
+      if(!seen.size)throw new Error('The AI model returned no usable story placements for group '+(i+1)+'. Select a stronger instruction-tuned text model in Settings and try again. No edit has been changed.');
       // Ollama may omit a few IDs. Include them without making up a clip.
       for(const item of batch)if(!seen.has(item.id))result.push({
         id:item.id,stage:'Complication',position:50,
