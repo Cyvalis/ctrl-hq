@@ -1,3 +1,32 @@
+# MATHAN HQ v0.10.4 — Creative Director + Resolve-first Handoff
+
+Edit Studio now produces an **editable FCPXML rough cut**, rather than treating the CSV/JSON plan as the primary output.
+
+- **Export to DaVinci Resolve** in the Edit Studio header opens a Save dialog and writes a linked-source .fcpxml file plus a companion -director-notes.txt file. The FCPXML carries V1, V2 and sourced A1 clip placement/trims on separate connected lanes. No original recording is cut or transcoded. Note-only A1/N1 blocks become markers; narration scripts and unplaced recommendations are included in the companion.
+- **Timeline playback** follows a playhead, respects source in/out, advances across adjacent clips, handles gaps and shows V2 above V1. Select a source in the media bin to inspect the entire original file; **Timeline** returns you to the assembled cut. The in-app monitor is NOT a compositing or audio-mixing renderer; Resolve handles the layered final edit.
+- **Vision** keeps a persistent description of what the finished video should feel like, plus tone, pacing and things to avoid. Leaving the panel or saving preserves the direction.
+- **Director** uses the configured AI provider (Ollama by default) to propose time-specific voice-over scripts, delivery guidance, edits, music, or intentional silence. It only uses clip IDs already on your timeline and clearly treats suggested narration as drafts. Approving a proposal adds an editable VO placeholder to A1 or a note marker to N1. All changes retain Undo/Redo support.
+- **References** continue to require an accessible local copy for visual analysis; links alone are only inspiration notes. The model does not claim to have watched full footage.
+- **Offline/paid API policy** is unchanged. Ollama mode remains local-only, without silent cloud fallback.
+- **Identity/data migration** is unchanged: appId, saved userData folder, and existing editing state are preserved. New fields are optional and survive reopening.
+
+## Resolve import
+
+1. In MATHAN HQ, open **Stories → Edit Studio** and build your rough cut.
+2. Under **Vision**, describe the mood/tone/pacing and save it. Under **Director**, request narration or edit suggestions and optionally add placeholders.
+3. Select **Export to DaVinci Resolve**. Save the .fcpxml next to your project (a -director-notes.txt file is written alongside it).
+4. In DaVinci Resolve use **File → Import → Timeline** and select the .fcpxml. If recordings were moved, relink the originals.
+5. Confirm track stacking, clip timing, source audio, and markers in Resolve before finalising the edit. FCPXML interoperability varies by Resolve version and source codec; these connected-lane exports still require a real Resolve import check.
+
+## Known limitations
+
+- No rendered MP4 export has been added; Resolve remains the finishing and rendering environment.
+- Electron preview displays only the topmost picture layer. It does not mix A1 against V1 audio or composite simultaneous video layers.
+- FCPXML exports reference original **local path** media. Browser-only/IndexedDB assets and still-image overlays must be linked/imported as local files first.
+- Non-rendered ideas remain in the companion notes unless placed. Unsupported source links are skipped with explicit warnings; if *all* links are missing, export is blocked.
+
+---
+
 # MATHAN HQ v0.10.3 — AI Assemble All Found Clips
 
 A one-click paper-edit assembly action is now available in **Stories → Edit Studio → Find clips** and in the timeline toolbar.
