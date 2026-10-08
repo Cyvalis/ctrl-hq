@@ -93,3 +93,12 @@
  .ed-run-row{flex-wrap:wrap}
  .ed-run-row span{flex:1 1 100%;order:3}
 }
+
+/* Auto-assembly belongs next to the clip discovery workflow, not behind Settings. */
+.ed-auto-assemble{display:grid;gap:8px;margin:12px 0;padding:12px;
+  background:#24223a;border:1px solid #6556a8;border-radius:8px}
+.ed-auto-assemble .ed-button.accent{font-size:12px;font-weight:650;white-space:normal;line-height:1.35}
+.ed-auto-assemble small{font-size:10px;line-height:1.5;color:#c4bedf}
+.ed-timeline-tools .ed-assemble-action{border-color:#8c78d5;background:#56467e;
+  color:#fff;font-weight:650}
+.ed-timeline-tools .ed-assemble-action:hover{background:#7560a1}
