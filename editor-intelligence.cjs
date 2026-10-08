@@ -164,7 +164,7 @@ function createEditorIntelligence(deps){
       '"pacingRules":["..."],"brollBrief":["..."],"voiceoverPrompts":["..."],"pickupShots":["..."],"risks":["..."],"alternativeAngle":"..."}.'+
       '\nPROJECT '+JSON.stringify({title:clean(project.title,160),premise:clean(project.premise,1500),promise:clean(project.promise,800),
         journey:clean(project.journey,1200),currentChapter:clean(project.chapter,500),threads:project.threads,
-        target:clean(project.target,100),existingBeats:(project.beats||[]).slice(0,35),availableFootage:(project.footage||[]).slice(0,80)})+
+        target:clean(project.target,100),creativeDirection:project.creativeDirection||{},existingBeats:(project.beats||[]).slice(0,35),availableFootage:(project.footage||[]).slice(0,80)})+
       '\nREFERENCES '+JSON.stringify(references)
     );
     if(!Array.isArray(brief.acts)||!brief.acts.length)throw new Error('AI response did not include a workable story structure.');
@@ -279,6 +279,53 @@ function createEditorIntelligence(deps){
       strengths:(Array.isArray(answer.strengths)?answer.strengths:[]).slice(0,10).map(x=>clean(x,360)),
       analyzedClipCount:clips.length,at:new Date().toISOString(),reviewRequired:true,model};
   }
-  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates,critiqueTimeline,planAssembly};
+  // Director's proposals are suggestions attached to real edit-decision clip IDs.
+  // Never generate timeline mutations here; the creator approves each suggestion.
+  async function directorSuggest(input={}){
+    const direction=input.direction&&typeof input.direction==='object'?input.direction:{};
+    const clips=(Array.isArray(input.clips)?input.clips:[]).slice(0,120)
+      .map(c=>({id:clean(c.id,130),title:clean(c.label,150),
+        track:clean(c.track,10),role:clean(c.role,50),notes:clean(c.notes,400),
+        verified:!!c.verified,timelineSeconds:bounded(c.timelineStart,0,100000),
+        duration:bounded(c.duration,0,36000)}))
+      .filter(c=>c.id&&c.duration>=.25);
+    if(!clips.length)throw new Error('Assemble or place clips before asking the Director for timeline suggestions.');
+    const known=new Map(clips.map(c=>[c.id,c]));
+    const prompt='Act as a perceptive FILM EDITOR AND NARRATIVE DIRECTOR discussing a rough cut with its creator. '+
+      'Follow the creator\'s own described FEEL above generic best practices. Propose specific voiceovers, comedic timing, '+
+      'edit styles, music/sound direction and SILENCE where narration would hurt. '+
+      'Be selective: at most 10 actionable suggestions, no filler. '+
+      'Every recommendation must reference one real supplied clipId, and must be grounded in its labels, notes and verified state. '+
+      'These are EDIT DECISIONS, not watched footage. NEVER invent exact scenes, spoken lines, kills, outcomes or soundtracks. '+
+      'A voiceover SCRIPT is a creative proposed line, not a transcript or claimed fact. '+
+      'Describe delivery and intended viewer emotion; respect avoidance rules. '+
+      'Return JSON {"reply":"short conversational director reply",'+
+      '"suggestions":[{"clipId":"actual id","type":"voiceover|edit|music|silence","title":"short",'+
+      '"script":"a suggested draft VO line or empty","action":"concrete edit instruction","why":"intended emotional/narrative effect",'+
+      '"delivery":"how to say it / sound note","offsetSeconds":0,"durationSeconds":6}]}.'+
+      '\nCREATOR DIRECTION '+JSON.stringify({
+        vision:clean(direction.vision,3500),tone:clean(direction.tone,180),
+        pacing:clean(direction.pacing,160),avoid:clean(direction.avoid,1200)})+
+      '\nCREATOR REQUEST '+clean(input.message||'Identify the strongest voiceover and editing opportunities.',1700)+
+      '\nSTORY BRIEF '+clean(input.brief,5000)+
+      '\nSTYLE REFERENCES '+clean(JSON.stringify(input.references||[]),4000)+
+      '\nEDIT DECISIONS '+JSON.stringify(clips);
+    const answer=await jsonIdea(prompt),suggestions=[];
+    for(const raw of Array.isArray(answer.suggestions)?answer.suggestions:[]){
+      const c=known.get(raw.clipId);if(!c||!['voiceover','edit','music','silence'].includes(raw.type))continue;
+      const offset=bounded(raw.offsetSeconds,0,Math.max(0,c.duration-.25));
+      suggestions.push({
+        id:'dir-'+randomUUID(),clipId:c.id,type:raw.type,title:clean(raw.title,150),
+        script:raw.type==='voiceover'?clean(raw.script,900):'',action:clean(raw.action,1000),
+        why:clean(raw.why,650),delivery:clean(raw.delivery,340),
+        timelineSeconds:c.timelineSeconds+offset,
+        durationSeconds:bounded(raw.durationSeconds,.5,Math.min(60,c.duration)),
+        sourceLabel:c.title,reviewRequired:true,placed:false
+      });
+    }
+    return{reply:clean(answer.reply,1700),suggestions:suggestions.slice(0,10),
+      model,at:new Date().toISOString(),reviewRequired:true};
+  }
+  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates,critiqueTimeline,planAssembly,directorSuggest};
 }
 module.exports={createEditorIntelligence};
