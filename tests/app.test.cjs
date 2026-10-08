@@ -75,7 +75,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.10.3');
+  assert.equal(pkg.version, '0.10.4');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
