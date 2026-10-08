@@ -214,7 +214,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.10.3');
+  assert.equal(payload.appVersion, '0.10.4');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
