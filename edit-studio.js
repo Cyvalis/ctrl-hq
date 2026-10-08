@@ -753,6 +753,7 @@ function collectAssemblyCandidates(){
  return Core.cleanAssemblyCandidates(found);
 }
 async function autoAssembleAll(){
+ if(panel==='brief')saveDirection(false);
  const i=project(),ed=editor();
  if(!i||!ed)return;
  if(busy)return toast('An AI operation is still running.');
@@ -864,6 +865,7 @@ async function saveExport(filename,text){
  else{navigator.clipboard?.writeText(text).then(()=>toast('Copied to clipboard (desktop export unavailable)'))}
 }
 async function exportResolve(){
+ if(panel==='brief')saveDirection(false);
  if(!window.ctrlhq?.editing?.resolve)return toast('Update the desktop app for DaVinci Resolve export');
  const ed=editor();if(!ed?.clips?.length)return toast('Add clips to the timeline before exporting');
  try{
