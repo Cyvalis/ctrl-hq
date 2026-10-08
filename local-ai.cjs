@@ -41,7 +41,7 @@ function createLocalAI({fetchImpl=fetch,getConfig=()=>({}),timeoutMs=900000}={})
  }
  function preferred(list,vision){
   const items=list.filter(m=>vision?m.vision:true);
-  const preference=vision?['qwen3-vl:8b','gemma3:4b','qwen3-vl:4b','gemma3:12b','llava:7b']:
+  const preference=vision?['gemma3:4b','qwen3-vl:8b','qwen3-vl:4b','gemma3:12b','llava:7b']:
     ['qwen3:8b','qwen2.5:14b','qwen3:4b','llama3.1:8b','gemma3:4b'];
   return preference.find(x=>items.some(m=>m.name===x))||items[0]?.name||'';
  }
@@ -64,7 +64,7 @@ function createLocalAI({fetchImpl=fetch,getConfig=()=>({}),timeoutMs=900000}={})
     'No Ollama text model is installed. Run: ollama pull qwen3:8b.');
   if(isCloudModel(model))throw new Error('Cloud-routed Ollama models cannot be used in local-only mode.');
   const result=await api('/api/chat',{
-    model,stream:false,format:'json',think:false,keep_alive:'5m',
+    model,stream:false,format:'json',think:false,keep_alive:'45s',
     options:{temperature:0.25,num_ctx:8192,num_predict:3500},
     messages:[{role:'user',content:String(prompt||''),...(images.length?{images:images.map(x=>String(x).replace(/^data:image\/\w+;base64,/,''))}:{})}]
   });
