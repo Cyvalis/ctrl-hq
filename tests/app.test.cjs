@@ -146,7 +146,7 @@ test('workspace presets preserve every feature through More tools', () => {
 test('Story hub and live entry points are first class navigation destinations', () => {
   assert.match(workspaceLayout, /function renderStoriesHub\(/);
   assert.match(workspaceLayout, /function createStory\(/);
-  assert.match(workspaceLayout, /openVideoWorkshop\(item\.id\)/);
+  assert.match(workspaceLayout, /openEditStudio\(item\.id\)/);
   assert.match(workspaceLayout, /function createNavButton\(/);
   assert.match(workspaceLayout, /openControlRoom\(\)/);
   assert.match(workspaceLayout, /data-view/);
