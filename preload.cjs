@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     editorScan: (payload) => ipcRenderer.invoke('ai:editor:scan', payload),
     editorBrief: (payload) => ipcRenderer.invoke('ai:editor:brief', payload),
     editorMatch: (payload) => ipcRenderer.invoke('ai:editor:match', payload),
+    editorCritique: (payload) => ipcRenderer.invoke('ai:editor:critique', payload),
     onEvent: (callback) => {
       const handler = (_event, payload) => callback(payload);
       ipcRenderer.on('ai:event', handler);
