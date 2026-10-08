@@ -11,6 +11,8 @@ const electron = fs.readFileSync(path.join(root, 'electron.cjs'), 'utf8');
 const preload = fs.readFileSync(path.join(root, 'preload.cjs'), 'utf8');
 const storyRoom = fs.readFileSync(path.join(root, 'story-room.js'), 'utf8');
 const storyRoomCss = fs.readFileSync(path.join(root, 'story-room.css'), 'utf8');
+const workspaceLayout = fs.readFileSync(path.join(root, 'workspace-layout.js'), 'utf8');
+const workspaceCss = fs.readFileSync(path.join(root, 'workspace-layout.css'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'build-windows.yml'), 'utf8');
 
@@ -56,6 +58,7 @@ function runtime() {
 test('application JavaScript parses', () => {
   assert.doesNotThrow(() => new vm.Script(appScript(), { filename: 'CTRL-HQ-Preview.html' }));
   assert.doesNotThrow(() => new vm.Script(storyRoom, { filename: 'story-room.js' }));
+  assert.doesNotThrow(() => new vm.Script(workspaceLayout, { filename: 'workspace-layout.js' }));
 });
 
 test('prototype prompt dialogs are gone', () => {
@@ -65,7 +68,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.9.0');
+  assert.equal(pkg.version, '0.9.1');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -73,12 +76,93 @@ test('dependencies are pinned rather than latest ranges', () => {
   assert.equal(pkg.dependencies['ffmpeg-static'], '5.3.0');
   assert.ok(pkg.build.files.includes('story-room.js'));
   assert.ok(pkg.build.files.includes('story-room.css'));
+  assert.ok(pkg.build.files.includes('workspace-layout.js'));
+  assert.ok(pkg.build.files.includes('workspace-layout.css'));
   assert.ok(pkg.build.asarUnpack.includes('node_modules/ffmpeg-static/**'));
   for (const value of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
     assert.equal(String(value).includes('latest'), false);
     assert.equal(String(value).startsWith('^'), false);
     assert.equal(String(value).startsWith('~'), false);
   }
+});
+
+function layoutRuntime() {
+  const ctx = vm.createContext({window:{},document:{readyState:'loading',addEventListener(){}},console});
+  new vm.Script(workspaceLayout, {filename:'workspace-layout.js'}).runInContext(ctx);
+  return ctx;
+}
+
+test('layout settings use workspace storage without migrating or replacing profiles', () => {
+  assert.match(workspaceLayout, /state\.ui\.workspaceLayout/);
+  assert.match(html, /workspace-layout\.js/);
+  assert.match(html, /workspace-layout\.css/);
+  assert.match(html, /id="stories"/);
+  assert.match(workspaceLayout, /function applyLayout\(/);
+  assert.match(electron, /app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'ctrl-hq'\)\)/);
+  assert.match(html, /ctrl-hq-state-v6/);
+});
+
+test('layout preferences sanitize unknown tabs and keep Home reachable', () => {
+  const ctx=layoutRuntime();
+  const value=JSON.parse(vm.runInContext(`JSON.stringify(window.MathanLayout.normalizeLayout({
+    preset:'editing',navOrder:['library','library','unknown','stories','today'],
+    hiddenTabs:['today','stories','unknown','insights'],sidebarMode:'unknown',
+    density:'compact',contentWidth:'wide',storyEmphasis:'assistant',liveFocus:'chat'
+  }))`,ctx));
+  assert.equal(value.preset,'editing');
+  assert.equal(value.navOrder.length,10);
+  assert.equal(value.navOrder[0],'library');
+  assert.equal(value.navOrder[1],'stories');
+  assert.equal(new Set(value.navOrder).size,10);
+  assert.equal(value.hiddenTabs.includes('today'),false);
+  assert.equal(value.hiddenTabs.includes('stories'),true);
+  assert.equal(value.sidebarMode,'auto');
+  assert.equal(value.storyEmphasis,'assistant');
+  assert.equal(value.liveFocus,'chat');
+});
+
+test('workspace presets preserve every feature through More tools', () => {
+  const ctx=layoutRuntime();
+  for (const name of ['creator','live','editing','minimal','all']) {
+    const c=JSON.parse(vm.runInContext(`JSON.stringify(window.MathanLayout.forPreset('${name}'))`,ctx));
+    assert.equal(c.navOrder.length,10);
+    assert.ok(c.navOrder.includes('streams'));
+    assert.ok(c.navOrder.includes('insights'));
+    assert.equal(c.hiddenTabs.includes('today'),false);
+  }
+  assert.match(workspaceLayout, /workspace-more/);
+  assert.match(workspaceLayout, /More tools/);
+  assert.match(workspaceLayout, /Hidden tabs remain accessible/);
+});
+
+test('Story hub and live entry points are first class navigation destinations', () => {
+  assert.match(workspaceLayout, /function renderStoriesHub\(/);
+  assert.match(workspaceLayout, /function createStory\(/);
+  assert.match(workspaceLayout, /openVideoWorkshop\(item\.id\)/);
+  assert.match(workspaceLayout, /function createNavButton\(/);
+  assert.match(workspaceLayout, /openControlRoom\(\)/);
+  assert.match(workspaceLayout, /data-view/);
+});
+
+test('responsive layout supports window changes and multi-column Story Room adaptation', () => {
+  assert.match(workspaceCss, /height:100dvh/);
+  assert.match(workspaceCss, /min-width: 0 !important/);
+  assert.match(workspaceCss, /@media\(max-width:1279px\)/);
+  assert.match(workspaceCss, /@media\(max-width:1020px\)/);
+  assert.match(workspaceCss, /@container storyroom \(max-width:1170px\)/);
+  assert.match(workspaceCss, /@container storyroom \(max-width:740px\)/);
+  assert.match(workspaceCss, /data-sidebar-mode="icons"/);
+  assert.match(workspaceCss, /data-live-focus="preview"/);
+  assert.match(workspaceCss, /data-live-focus="chat"/);
+});
+
+test('feature-purpose audit covers core supporting and optional tools', () => {
+  assert.match(workspaceLayout, /Feature-purpose audit/);
+  assert.match(workspaceLayout, /These are workflow justifications, not fabricated usage telemetry/);
+  for (const name of ['Story Room','AI Footage Skim','Spotify remote','System health & backups'])assert.ok(workspaceLayout.includes(name));
+  assert.match(workspaceLayout, /EXTRA_FEATURES/);
+  assert.match(workspaceLayout, /featureRanks/);
+  assert.match(workspaceLayout, /hidden features keep all of their data/i);
 });
 
 test('old workspaces migrate without losing collections', () => {
@@ -122,7 +206,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.9.0');
+  assert.equal(payload.appVersion, '0.9.1');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
