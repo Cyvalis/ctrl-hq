@@ -146,7 +146,7 @@
     }
     if(hidden.length){
       const details=document.createElement('details');details.className='workspace-more';details.id='workspaceMore';
-      const summary=document.createElement('summary');summary.innerHTML='<span>More tools ('+hidden.length+')</span><span class="workspace-more-icon" aria-hidden="true">···</span>';details.appendChild(summary);
+      const summary=document.createElement('summary');summary.setAttribute('aria-label','More tools ('+hidden.length+')');summary.innerHTML='<span>More tools ('+hidden.length+')</span><span class="workspace-more-icon" aria-hidden="true">···</span>';details.appendChild(summary);
       const list=document.createElement('nav');list.className='nav';list.setAttribute('aria-label','Other available tools');
       for(const item of hidden)list.appendChild(createNavButton(item));details.appendChild(list);frag.appendChild(details);
     }
