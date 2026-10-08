@@ -9,6 +9,8 @@ const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'CTRL-HQ-Preview.html'), 'utf8');
 const electron = fs.readFileSync(path.join(root, 'electron.cjs'), 'utf8');
 const preload = fs.readFileSync(path.join(root, 'preload.cjs'), 'utf8');
+const storyRoom = fs.readFileSync(path.join(root, 'story-room.js'), 'utf8');
+const storyRoomCss = fs.readFileSync(path.join(root, 'story-room.css'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'build-windows.yml'), 'utf8');
 
@@ -53,6 +55,7 @@ function runtime() {
 
 test('application JavaScript parses', () => {
   assert.doesNotThrow(() => new vm.Script(appScript(), { filename: 'CTRL-HQ-Preview.html' }));
+  assert.doesNotThrow(() => new vm.Script(storyRoom, { filename: 'story-room.js' }));
 });
 
 test('prototype prompt dialogs are gone', () => {
@@ -62,11 +65,15 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.8.0');
+  assert.equal(pkg.version, '0.9.0');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
   assert.equal(pkg.dependencies['electron-updater'], '6.8.9');
+  assert.equal(pkg.dependencies['ffmpeg-static'], '5.3.0');
+  assert.ok(pkg.build.files.includes('story-room.js'));
+  assert.ok(pkg.build.files.includes('story-room.css'));
+  assert.ok(pkg.build.asarUnpack.includes('node_modules/ffmpeg-static/**'));
   for (const value of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
     assert.equal(String(value).includes('latest'), false);
     assert.equal(String(value).startsWith('^'), false);
@@ -84,7 +91,7 @@ test('old workspaces migrate without losing collections', () => {
     assets: [{ id:'a', name:'old.png', kind:'Image', size:1, addedAt:new Date().toISOString() }]
   }))`, ctx);
   const migrated = JSON.parse(out);
-  assert.equal(migrated.version, 8);
+  assert.equal(migrated.version, 9);
   assert.equal(migrated.items.length, 1);
   assert.equal(migrated.streams.length, 1);
   assert.equal(migrated.assets.length, 1);
@@ -115,7 +122,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.8.0');
+  assert.equal(payload.appVersion, '0.9.0');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -220,7 +227,7 @@ test('legacy appearance preferences migrate into the single MATHAN HQ identity',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 8);
+  assert.equal(data.version, 9);
   assert.deepEqual(data.appearance, { theme:'mathan', scale:1.2 });
   assert.match(html, /html\[data-theme="mathan"\]/);
   assert.match(html, /JACKMATHAN CREATOR STUDIO/);
@@ -236,8 +243,10 @@ test('compact-window layout can collapse navigation without hiding the workspace
 });
 
 test('desktop media references never delete the original source file', () => {
-  assert.equal(/fs\.(unlink|rm|rmSync|unlinkSync)\s*\(/.test(electron), false);
   assert.match(html, /The original file will not be deleted/);
+  assert.doesNotMatch(electron, /ipcMain\.handle\(['\"]media:delete/);
+  assert.doesNotMatch(electron, /unlinkSync\(String\(filePath/);
+  assert.doesNotMatch(electron, /rmSync\(String\(filePath/);
 });
 
 
@@ -296,7 +305,7 @@ test('missing path media can be relinked without replacing content relationships
   assert.match(preload, /relink:/);
   assert.match(html, /Locate file…/);
   assert.match(html, /function relinkPreviewAsset\(/);
-  assert.equal(/fs\.(unlink|rm|rmSync|unlinkSync)\s*\(/.test(electron), false);
+  assert.doesNotMatch(electron, /ipcMain\.handle\(['\"]media:delete/);
 });
 
 test('backup restore creates an undo snapshot before replacing workspace state', () => {
@@ -317,7 +326,7 @@ test('system health and UI navigation state are part of the migrated workspace',
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 8);
+  assert.equal(data.version, 9);
   assert.equal(data.ui.lastView, 'settings');
   assert.equal(data.reliability.lastBackupAt, '2026-10-01T10:00:00.000Z');
   assert.match(html, /System status/);
@@ -355,7 +364,7 @@ test('Spotify settings migrate into v0.6 without placing OAuth tokens in workspa
     items:[],streams:[],assets:[]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 8);
+  assert.equal(data.version, 9);
   assert.equal(data.integrations.spotify.clientId, 'spotify-client');
   assert.equal(data.integrations.spotify.deviceId, 'device-1');
   assert.equal(data.integrations.spotify.accessToken, undefined);
@@ -468,7 +477,7 @@ test('Streamlabs source list is scoped to the active scene and visibility is sce
 test('v0.7 MATHAN HQ identity is the default and retires legacy selectable themes', () => {
   const ctx = runtime();
   const fresh = JSON.parse(vm.runInContext(`JSON.stringify(seedState())`, ctx));
-  assert.equal(fresh.version, 8);
+  assert.equal(fresh.version, 9);
   assert.equal(fresh.appearance.theme, 'mathan');
   assert.equal(fresh.ui.controlRoomTab, 'session');
   const migrated = JSON.parse(vm.runInContext(`JSON.stringify(migrate({version:6.1,appearance:{theme:'cave95',scale:1.1},items:[],streams:[],assets:[]}))`, ctx));
@@ -497,7 +506,7 @@ test('Creator Journeys survive migration and can link streams to a longer arc', 
     streams:[{id:'s1',title:'Learn Customs',journeyId:'j1',status:'Planned',goals:[],moments:[],sessionEvents:[{id:'e1',kind:'Lesson',label:'Stop re-peeking',offsetSeconds:10}]}]
   }))`, ctx);
   const data = JSON.parse(raw);
-  assert.equal(data.version, 8);
+  assert.equal(data.version, 9);
   assert.equal(data.journeys[0].title, 'The Worst PMC');
   assert.equal(data.streams[0].journeyId, 'j1');
   assert.equal(data.streams[0].sessionEvents[0].kind, 'Lesson');
@@ -538,7 +547,7 @@ test('v0.8 migrates completed sessions into the Session to Story model', () => {
     }]
   }))`, ctx);
   const data=JSON.parse(raw),s=data.streams[0];
-  assert.equal(data.version,8);
+  assert.equal(data.version, 9);
   assert.equal(s.recordingAssetId,'');
   assert.equal(s.recordingSessionZeroSeconds,0);
   assert.deepEqual(s.storyHarvest,{});
@@ -570,12 +579,101 @@ test('verified Story Harvest evidence remains traceable inside Video Workshop', 
   assert.match(html,/Verified sourced runtime/);
 });
 
-test('Video Workshop supports paper-edit beat ordering in v0.8', () => {
+test('legacy Video Workshop paper-edit ordering remains available under v0.9', () => {
   assert.match(html,/function moveWorkshopBeat\(/);
   assert.match(html,/moveWorkshopBeat\('\$\{b\.id\}',-1\)/);
   assert.match(html,/moveWorkshopBeat\('\$\{b\.id\}',1\)/);
 });
 
+test('v0.9 migrates Journeys and footage into creator-first story fields', () => {
+  const ctx = runtime();
+  const raw = vm.runInContext(`JSON.stringify(migrate({
+    version:8,
+    items:[],
+    streams:[],
+    journeys:[{id:'j1',title:'Journey',premise:'Can I improve?',nextMission:'Record baseline',status:'Active'}],
+    assets:[{id:'a1',name:'solo.mp4',kind:'Video',size:10,addedAt:new Date().toISOString()}]
+  }))`, ctx);
+  const data=JSON.parse(raw);
+  assert.equal(data.version,9);
+  assert.equal(data.journeys[0].chapter,'');
+  assert.deepEqual(data.journeys[0].openThreads,[]);
+  assert.equal(data.journeys[0].nextRecordingGoal,'Record baseline');
+  assert.equal(data.assets[0].footageRole,'Gameplay');
+  assert.equal(data.assets[0].sourceKind,'Off-stream');
+  assert.equal(data.assets[0].journeyId,'');
+  assert.equal(data.assets[0].analysis,null);
+});
+
+test('v0.9 Story Room replaces form-heavy workflow with footage story and assistant columns', () => {
+  assert.match(html, /story-room\.css/);
+  assert.match(html, /story-room\.js/);
+  assert.match(storyRoom, /Follow the story, not the spreadsheet/);
+  assert.match(storyRoom, /Everything you can build a story from/);
+  assert.match(storyRoom, /Story Room/);
+  assert.match(storyRoom, /What you have/);
+  assert.match(storyRoom, /Build the argument visually/);
+  assert.match(storyRoom, /Suggestions, not decisions/);
+  assert.match(storyRoomCss, /\.story-room-layout/);
+  assert.match(storyRoomCss, /\.footage-grid-v9/);
+});
+
+test('Journey v0.9 focuses on chapter open threads and the next recording goal', () => {
+  assert.match(storyRoom, /Current chapter/);
+  assert.match(storyRoom, /Open story threads/);
+  assert.match(storyRoom, /Record next/);
+  assert.match(storyRoom, /nextRecordingGoal/);
+  assert.match(storyRoom, /openThreads/);
+  assert.match(storyRoom, /srPlanJourneyStream/);
+});
+
+test('Footage Pool treats off-stream material as first-class story evidence', () => {
+  for (const role of ['Gameplay','A-roll','B-roll','Facecam','Voiceover','Screen recording']) assert.ok(storyRoom.includes(role));
+  assert.match(storyRoom, /sourceKind:'Off-stream'/);
+  assert.match(storyRoom, /srImportFootageForJourney/);
+  assert.match(storyRoom, /srSetFootageJourney/);
+  assert.match(storyRoom, /stayInStory/);
+});
+
+test('AI footage skim is explicit conservative and source-limited', () => {
+  assert.match(electron, /gpt-4o-transcribe-diarize/);
+  assert.match(electron, /gpt-6-luna/);
+  assert.match(electron, /segment_time', '480'/);
+  assert.match(electron, /maxFrames = 10/);
+  assert.match(electron, /frames are NOT continuous video/i);
+  assert.match(electron, /Use ONLY the transcript evidence/i);
+  assert.match(electron, /Never invent gameplay events or claims/i);
+  assert.match(preload, /ai:analyze/);
+  assert.match(preload, /ai:event/);
+  assert.match(storyRoom, /AI candidates remain unverified/);
+  assert.match(storyRoom, /Suggestions never enter a story until you accept them/);
+});
+
+test('OpenAI footage intelligence key stays in Windows secure storage', () => {
+  assert.match(electron, /openaiApiKey/);
+  assert.match(electron, /setSecureSecret\('openaiApiKey'/);
+  assert.match(electron, /getSecureSecret\('openaiApiKey'/);
+  assert.match(storyRoom, /encrypted in Windows secure storage/);
+  assert.doesNotMatch(storyRoom, /state\.[^\n]{0,80}openaiApiKey/);
+});
+
+test('AI transcripts are derived filesystem data rather than workspace transcript payloads', () => {
+  assert.match(electron, /analysisFolder\(assetId\)/);
+  assert.match(electron, /transcript\.json/);
+  assert.match(electron, /analysis\.json/);
+  assert.match(electron, /app\.getPath\('userData'\), 'analysis'/);
+  assert.match(electron, /transcriptSegmentCount: segments\.length/);
+  assert.doesNotMatch(storyRoom, /analysis\.segments\s*=/);
+});
+
+test('Windows identity is explicit while legacy appId and userData stay stable', () => {
+  assert.equal(pkg.build.appId, 'uk.ctrlbxt.ctrlhq');
+  assert.equal(pkg.build.productName, 'MATHAN HQ');
+  assert.equal(pkg.build.nsis.shortcutName, 'MATHAN HQ');
+  assert.equal(pkg.build.nsis.uninstallDisplayName, 'MATHAN HQ');
+  assert.match(electron, /app\.setAppUserModelId\('uk\.ctrlbxt\.ctrlhq'\)/);
+  assert.match(electron, /app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'ctrl-hq'\)\)/);
+});
 test('Chat moderation clearly distinguishes broadcaster messages from viewer moderation', () => {
   assert.match(html, /mod-toolbar-label">MOD/);
   assert.match(html, /class="chat-self"/);

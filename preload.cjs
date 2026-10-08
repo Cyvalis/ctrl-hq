@@ -23,6 +23,18 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     get: (key) => ipcRenderer.invoke('native:secret:get', key),
     set: (key, value) => ipcRenderer.invoke('native:secret:set', { key, value })
   },
+  ai: {
+    status: () => ipcRenderer.invoke('ai:status'),
+    configure: (apiKey) => ipcRenderer.invoke('ai:configure', apiKey),
+    probe: (filePath) => ipcRenderer.invoke('ai:probe', filePath),
+    analyze: (payload) => ipcRenderer.invoke('ai:analyze', payload),
+    transcript: (assetId) => ipcRenderer.invoke('ai:transcript', assetId),
+    onEvent: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('ai:event', handler);
+      return () => ipcRenderer.removeListener('ai:event', handler);
+    }
+  },
   preview: {
     listSources: () => ipcRenderer.invoke('preview:listSources'),
     selectSource: (sourceId) => ipcRenderer.invoke('preview:selectSource', sourceId)

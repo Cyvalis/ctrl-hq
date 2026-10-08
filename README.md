@@ -1,3 +1,81 @@
+# MATHAN HQ v0.9.0 — Story Room + Footage Intelligence
+
+v0.9 reshapes the creator workflow around three ideas:
+
+**Journey = the ongoing story.**  
+**Footage Pool = everything you recorded, on or off stream.**  
+**Story Room = where footage becomes a video.**
+
+## Journey redesign
+
+Journeys now foreground the creative state rather than a progress spreadsheet:
+
+- the question/premise the Journey is trying to answer
+- the **current chapter**
+- **open story threads** that still need resolution
+- a concrete **Record next** goal
+- direct actions to add footage, plan a stream or open the active Story Room
+
+Hours, completed streams and other metrics still exist, but they are supporting information rather than the main task.
+
+## Universal Footage Pool
+
+The old Media view becomes a Footage Pool. Recordings do not have to come from Twitch or a tracked MATHAN HQ session.
+
+Footage can be lightly classified as:
+
+- Gameplay
+- A-roll
+- B-roll
+- Facecam
+- Voiceover
+- Screen recording
+- Other
+
+Each file can optionally belong to a Journey. Stream-linked VODs and completely off-stream recordings use the same creative workflow and original files remain in place.
+
+## Story Room
+
+The form-heavy Video Workshop is replaced by a three-part workspace:
+
+1. **Footage Pool** — relevant recordings and source material
+2. **Story** — ordered A-roll, B-roll and Voiceover beats with narrative roles
+3. **Assistant** — optional AI candidates that must be previewed/accepted manually
+
+The Story Room shows missing narrative roles such as Hook, Setup, Failure, Progress, Turning Point, Payoff and Conclusion. Existing v0.8 evidence-linked beats remain compatible.
+
+## Optional footage intelligence
+
+Footage intelligence is opt-in and requires the creator's own OpenAI API key.
+
+For a file that is explicitly skimmed, MATHAN HQ:
+
+- uses bundled FFmpeg locally to probe the file
+- extracts compressed mono audio in 8-minute chunks
+- transcribes those chunks with `gpt-4o-transcribe-diarize`
+- stores the derived timestamped transcript under the local MATHAN HQ analysis directory rather than workspace localStorage
+- asks `gpt-6-luna` to propose conservative spoken A-roll/story candidates from transcript evidence
+- samples at most 10 low-detail JPEG frames from a video and asks `gpt-6-luna` for conservative visual A-roll/B-roll possibilities
+- can suggest Voiceover/context gaps based on the Journey and story already being built
+
+AI suggestions **never enter the story automatically**. Accepted AI beats remain marked as AI-originated and unverified until the creator reviews them.
+
+The original full video is not uploaded as a video by this workflow. Only extracted audio chunks and sparse sampled JPEG frames leave the machine when the creator explicitly presses **AI skim**.
+
+The API key is encrypted through Windows secure storage and is not included in workspace state or backups.
+
+## Windows identity cleanup
+
+v0.9 explicitly names Start Menu/installer entries **MATHAN HQ** and sets the Windows App User Model ID while preserving:
+
+- application id `uk.ctrlbxt.ctrlhq`
+- user-data directory `%APPDATA%\ctrl-hq`
+- workspace key `ctrl-hq-state-v6`
+
+Those legacy identifiers remain intentionally stable so upgrades do not strand existing data or secure integration tokens.
+
+---
+
 # MATHAN HQ v0.8.0 — Session → Story
 
 v0.8 connects tracked streams to actual video production. It deliberately uses creator-confirmed evidence before adding automated transcription or AI interpretation.
