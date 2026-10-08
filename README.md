@@ -1,3 +1,23 @@
+# MATHAN HQ v0.9.1 — Responsive & Configurable Workspace
+
+v0.9.1 is a usability and feature-purpose pass, not another feature-expansion release.
+
+- Responsive application shell, cards and Story Room dialog that adapt to actual available space.
+- Sidebar: Auto compact, Expanded and Icons modes (narrow windows safely collapse).
+- Layout presets: Creator, Live, Editing, Minimal and All tools.
+- User-reorderable sidebar navigation groups, per-tab show/hide, and permanent Home / Settings.
+- Hidden destinations are always accessible under **More tools**. Hiding never deletes data.
+- Dedicated **Stories** tab for quickly returning to video Story Room projects.
+- Comfortable / Compact density, Focused / Wide page width, and Story Room Footage / Story / Assistant emphasis.
+- Control Room Balanced / Larger preview / Larger chat layout choices in wide windows.
+- Settings includes a **Feature-purpose audit** with live workspace counts and direct links to relevant tools.
+- Keyboard navigation shortcuts: Alt+1 Home, Alt+2 Journeys, Alt+3 Stories, Alt+4 Footage Pool, Alt+5 Streams.
+- Layout preferences are stored in the existing workspace under `state.ui.workspaceLayout`. Original profile and encrypted integrations remain unchanged.
+
+See [Feature Audit](docs/FEATURE-AUDIT-v0.9.1.md) for the reason each capability stays, is contextual, or is hidden by default.
+
+---
+
 # MATHAN HQ v0.9.0 — Story Room + Footage Intelligence
 
 v0.9 reshapes the creator workflow around three ideas:
