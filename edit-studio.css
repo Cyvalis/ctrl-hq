@@ -5,7 +5,7 @@
 .ed-top{display:flex;align-items:center;gap:10px;padding:10px 15px;border-bottom:1px solid var(--ed-line);background:#121924;min-height:55px}
 .ed-top-title{min-width:0;flex:1}.ed-top-title strong{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ed-top-title span{color:var(--ed-muted);font-size:10px}
 .ed-top-actions{display:flex;gap:6px;align-items:center}.ed-top button,.ed-button{padding:8px 11px;border:1px solid #344354;border-radius:6px;background:#202937;color:#e8edf0;font-size:11px;white-space:nowrap;cursor:pointer}.ed-top button:hover,.ed-button:hover{background:#344057}.ed-button.accent,.ed-top button.accent{background:#7968cc;border-color:#a08ee9;color:#fff}
-.ed-main{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1.45fr) minmax(295px,.8fr);gap:0;overflow:hidden}
+.ed-main{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1.45fr) minmax(295px,.8fr);gap:0;overflow:hidden}
 .ed-pane{min-height:0;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--ed-line);background:#10161d}
 .ed-pane:last-child{border-right:0}.ed-pane header{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:10px 12px;border-bottom:1px solid var(--ed-line);background:#151d26;flex:none}.ed-pane header strong{font-size:11px}.ed-pane header span{font-size:9px;color:var(--ed-muted)}
 .ed-pane-scroll{flex:1;min-height:0;overflow:auto;padding:10px;scrollbar-width:thin}
@@ -41,7 +41,7 @@
 .ed-timeline-tools button:disabled{opacity:.4}.ed-timeline-tools label{display:flex;align-items:center;gap:5px}
 .ed-timeline-tools input[type=range]{width:95px}
 .ed-track-scroll{flex:1;min-height:0;overflow:auto;position:relative}
-.ed-tracks-body{min-width:750px}
+.ed-tracks-body{position:relative;min-width:750px}
 .ed-track-ruler{height:29px;display:flex;position:relative;background:#18212b;border-bottom:1px solid #303d4b}
 .ed-track-label{width:137px;flex:none;background:#19232e;border-right:1px solid #364454;padding:8px;font-size:10px;color:#c2cbd3;position:sticky;left:0;z-index:5}
 .ed-ruler-canvas{flex:1;position:relative;background:repeating-linear-gradient(90deg,#19222c 0,#19222c 49px,#25303d 50px)}
