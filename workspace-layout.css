@@ -138,7 +138,7 @@ html[data-story-emphasis="balanced"] { --story-left:.8fr; --story-center:1.4fr; 
 html[data-sidebar-mode="icons"] .shell { --workspace-sidebar:72px; }
 html[data-sidebar-mode="icons"] .sidebar { padding:11px 7px !important; }
 html[data-sidebar-mode="icons"] .sidebar .brand { justify-content:center; }
-html[data-sidebar-mode="icons"] .sidebar .brand>div:last-child,html[data-sidebar-mode="icons"] .sidebar .nav .label,html[data-sidebar-mode="icons"] .sidebar .nav .badge,html[data-sidebar-mode="icons"] .sidebar-health b,html[data-sidebar-mode="icons"] .workspace-nav-group .nav-title,html[data-sidebar-mode="icons"] .workspace-more summary span,html[data-sidebar-mode="icons"] .capture span:nth-child(2),html[data-sidebar-mode="icons"] .capture kbd { display:none !important; }
+html[data-sidebar-mode="icons"] .sidebar .brand>div:last-child,html[data-sidebar-mode="icons"] .sidebar .nav .label,html[data-sidebar-mode="icons"] .sidebar .nav .badge,html[data-sidebar-mode="icons"] .sidebar-health b,html[data-sidebar-mode="icons"] .workspace-nav-group .nav-title,html[data-sidebar-mode="icons"] .workspace-more summary span:first-child,html[data-sidebar-mode="icons"] .capture span:nth-child(2),html[data-sidebar-mode="icons"] .capture kbd { display:none !important; }
 html[data-sidebar-mode="icons"] .sidebar .capture { width:46px !important; justify-content:center; padding:7px !important; }
 html[data-sidebar-mode="icons"] .sidebar .nav button { justify-content:center; padding:8px 4px; }
 html[data-sidebar-mode="icons"] .sidebar .nav .symbol { width:auto; flex:none; font-size:18px; }
@@ -201,3 +201,13 @@ html[data-sidebar-mode="auto"] .shell { --workspace-sidebar:clamp(204px,17.5vw,2
   .sr-beat { grid-template-columns:21px minmax(70px,95px) minmax(0,1fr) auto; }
 }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
+
+/* Rebalance the live cockpit without hiding sources or moderation tools. */
+@media(min-width:1381px){
+html[data-live-focus="preview"] .sm-v2-grid{grid-template-columns:minmax(440px,1.65fr) minmax(300px,.8fr) minmax(300px,.7fr)}
+html[data-live-focus="chat"] .sm-v2-grid{grid-template-columns:minmax(380px,.9fr) minmax(315px,.85fr) minmax(430px,1.35fr)}
+}
+@media(min-width:1181px) and (max-width:1380px){
+html[data-live-focus="preview"] .sm-v2-grid{grid-template-columns:minmax(460px,1.55fr) minmax(320px,.8fr)}
+html[data-live-focus="chat"] .sm-v2-grid{grid-template-columns:minmax(340px,.8fr) minmax(460px,1.4fr)}
+}
