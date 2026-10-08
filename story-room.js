@@ -115,7 +115,7 @@
     if(item)openVideoWorkshop(item.id);
   }
 
-  async function srImportFootageForJourney(journeyId){
+  async function srImportFootageForJourney(journeyId,stayInStory){
     if(!isNative()||!window.ctrlhq.media?.pickFiles){show('library');toast('Import footage from the Footage Pool in this build.');return}
     try{
       var picked=await window.ctrlhq.media.pickFiles();
@@ -125,7 +125,7 @@
         var a={id:id,name:file.name,kind:assetKind(file),mime:file.mime||'',size:file.size||0,addedAt:new Date().toISOString(),contentItemId:null,contentItemIds:[],notes:'',storage:'path',path:file.path,journeyId:journeyId||'',sourceKind:'Off-stream',sourceStreamId:'',durationSeconds:0,analysis:null};
         a.footageRole=srDefaultRole(a);state.assets.unshift(a);
       }
-      save(false);show('library');renderLibrary();toast(picked.length+' footage file'+(picked.length===1?'':'s')+' added');
+      save(false);if(!stayInStory){show('library');renderLibrary()}toast(picked.length+' footage file'+(picked.length===1?'':'s')+' added');
     }catch(e){toast(e.message||'Could not import footage')}
   }
 
@@ -198,7 +198,7 @@
       '<div class="drop-zone" id="dropZone"><b>Drop footage here</b>Original files stay where they are. AI skim sends extracted audio chunks and a small number of sampled frames only when you explicitly request it.</div>'+
       '<div class="footage-grid-v9">'+(assets.length?assets.map(function(a){
         var src=srAssetSource(a),ai=srAnalysisState(a),j=srJourney(a.journeyId),canAi=isNative()&&a.storage==='path'&&(a.kind==='Video'||a.kind==='Audio');
-        return '<article class="footage-card-v9"><div class="footage-top" onclick="openAsset(\''+a.id+'\')"><span class="footage-source">'+esc(src.kind)+'</span><span class="ai-state '+ai.cls+'">'+esc(ai.label)+'</span><span class="media-glyph">'+(a.kind==='Video'?'▶':a.kind==='Audio'?'♪':a.kind==='Image'?'▧':'•')+'</span></div><div class="footage-body-v9"><h4 title="'+esc(a.name)+'">'+esc(a.name)+'</h4><div class="footage-meta-v9"><span>'+esc(a.kind)+'</span><span>'+fmtBytes(a.size)+'</span>'+(a.durationSeconds?'<span>'+fmtElapsed(a.durationSeconds)+'</span>':'')+(j?'<span>'+esc(j.title)+'</span>':'')+'</div><div class="footage-controls-v9"><label>Use as<select onchange="srSetFootageRole(\''+a.id+'\',this.value)">'+SR_FOOTAGE_ROLES.map(function(x){return '<option '+(a.footageRole===x?'selected':'')+'>'+x+'</option>'}).join('')+'</select></label><label>Journey<select onchange="srSetFootageJourney(\''+a.id+'\',this.value)"><option value="">Unassigned</option>'+(state.journeys||[]).map(function(x){return '<option value="'+esc(x.id)+'" '+(a.journeyId===x.id?'selected':'')+'>'+esc(x.title)+'</option>'}).join('')+'</select></label></div>'+(srProgress[a.id]?'<div class="ai-progress-v9"><i style="width:'+Math.max(0,Math.min(100,srProgress[a.id].progress||0))+'%"></i></div><div class="ai-copy-v9">'+esc(srProgress[a.id].message||'Analysing…')+'</div>':'')+'<div class="footage-actions-v9"><button class="secondary" onclick="openAsset(\''+a.id+'\')">Preview</button>'+(canAi?'<button class="'+(a.analysis?.analyzedAt?'secondary':'primary')+'" onclick="srRunFootageSkim(\''+a.id+'\')">'+(a.analysis?.analyzedAt?'Re-skim':'AI skim')+'</button>':'')+(a.analysis?.analyzedAt?'<button class="secondary" onclick="srOpenSuggestions(\''+a.id+'\')">'+((a.analysis.suggestions||[]).length+(a.analysis.voNeeds||[]).length)+' suggestions</button>':'')+'</div></div></article>';
+        return '<article class="footage-card-v9"><div class="footage-top" onclick="openAsset(\''+a.id+'\')"><span class="footage-source">'+esc(src.kind)+'</span><span class="ai-state '+ai.cls+'">'+esc(ai.label)+'</span><span class="media-glyph">'+(a.kind==='Video'?'▶':a.kind==='Audio'?'♪':a.kind==='Image'?'▧':'•')+'</span></div><div class="footage-body-v9"><h4 title="'+esc(a.name)+'">'+esc(a.name)+'</h4><div class="footage-meta-v9"><span>'+esc(a.kind)+'</span><span>'+fmtBytes(a.size)+'</span>'+(a.durationSeconds?'<span>'+fmtElapsed(a.durationSeconds)+'</span>':'')+(j?'<span>'+esc(j.title)+'</span>':'')+'</div><div class="footage-controls-v9"><label>Use as<select onchange="srSetFootageRole(\''+a.id+'\',this.value)">'+SR_FOOTAGE_ROLES.map(function(x){return '<option '+(a.footageRole===x?'selected':'')+'>'+x+'</option>'}).join('')+'</select></label><label>Journey<select onchange="srSetFootageJourney(\''+a.id+'\',this.value)"><option value="">Unassigned</option>'+(state.journeys||[]).map(function(x){return '<option value="'+esc(x.id)+'" '+(a.journeyId===x.id?'selected':'')+'>'+esc(x.title)+'</option>'}).join('')+'</select></label></div>'+(srProgress[a.id]?'<div class="ai-progress-v9" id="sr-ai-progress-'+esc(a.id)+'"><i style="width:'+Math.max(0,Math.min(100,srProgress[a.id].progress||0))+'%"></i></div><div class="ai-copy-v9" id="sr-ai-copy-'+esc(a.id)+'">'+esc(srProgress[a.id].message||'Analysing…')+'</div>':'')+'<div class="footage-actions-v9"><button class="secondary" onclick="openAsset(\''+a.id+'\')">Preview</button>'+(canAi?'<button class="'+(a.analysis?.analyzedAt?'secondary':'primary')+'" onclick="srRunFootageSkim(\''+a.id+'\')">'+(a.analysis?.analyzedAt?'Re-skim':'AI skim')+'</button>':'')+(a.analysis?.analyzedAt?'<button class="secondary" onclick="srOpenSuggestions(\''+a.id+'\')">'+((a.analysis.suggestions||[]).length+(a.analysis.voNeeds||[]).length)+' suggestions</button>':'')+'</div></div></article>';
       }).join(''):'<div class="panel" style="grid-column:1/-1;text-align:center;padding:42px"><h3>No footage here yet.</h3><p class="muted">Import a stream VOD, an off-stream gameplay recording, facecam, B-roll or voiceover.</p><button class="primary" onclick="chooseMedia()">Import footage</button></div>')+'</div></div>';
     setupDropZone();hydrateThumbs(assets);
   }
@@ -391,7 +391,7 @@
 
   async function srStoryImport(){
     var item=srVideo(workshopItemId);if(!item)return;
-    await srImportFootageForJourney(item.journeyId||'');
+    await srImportFootageForJourney(item.journeyId||'',true);
     srRefreshStoryRoom();
   }
 
@@ -474,7 +474,7 @@
       window.ctrlhq.ai.onEvent(function(ev){
         if(!ev?.assetId)return;
         if(ev.phase==='done'||ev.phase==='error')delete srProgress[ev.assetId];else srProgress[ev.assetId]={progress:Number(ev.progress)||0,message:ev.message||'Analysing…'};
-        var bar=document.querySelector('#sr-ai-progress-'+CSS.escape(ev.assetId)+' i');if(bar)bar.style.width=(Number(ev.progress)||0)+'%';
+        var bar=document.querySelector('#sr-ai-progress-'+CSS.escape(ev.assetId)+' i'),copy=document.querySelector('#sr-ai-copy-'+CSS.escape(ev.assetId));if(bar)bar.style.width=(Number(ev.progress)||0)+'%';if(copy)copy.textContent=ev.message||'Analysing…';
       });
     }
     srLoadAiStatus().then(function(){if(currentView==='settings')renderSettings()});
