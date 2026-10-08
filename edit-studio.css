@@ -102,3 +102,25 @@
 .ed-timeline-tools .ed-assemble-action{border-color:#8c78d5;background:#56467e;
   color:#fff;font-weight:650}
 .ed-timeline-tools .ed-assemble-action:hover{background:#7560a1}
+
+/* Creative Director v0.10.4 */
+.ed-direction-form{display:grid;gap:7px;padding:10px;margin:9px 0;border:1px solid #485272;
+  border-radius:8px;background:#171d2c}
+.ed-direction-form label{margin:0}
+.ed-direction-form textarea{min-height:65px}
+.ed-direction-form #edVision{min-height:112px;line-height:1.55}
+.ed-director-chat{margin:10px 0;padding:9px 11px;border-left:2px solid #8575c5;
+  background:#1b2230;border-radius:0 7px 7px 0}
+.ed-director-chat small{font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:#c7bdf5}
+.ed-director-chat p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+.ed-director-card{border-color:#4c5270;background:#1d2431}
+.ed-director-card .ed-script{color:#eae0ff;font-size:12px;line-height:1.6;white-space:pre-wrap}
+.ed-director-card .ed-ai-actions{border-top:1px solid #3d4455;padding-top:7px}
+.ed-ai-scroll .ed-direction-form .ed-button{white-space:normal}
+.ed-tabs{row-gap:4px}
+.ed-top-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:1140px){
+ .ed-top{align-items:flex-start}
+ .ed-top-title{min-width:150px}
+ .ed-top-actions button{white-space:normal}
+}

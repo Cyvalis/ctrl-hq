@@ -9,6 +9,7 @@ const { autoUpdater } = require('electron-updater');
 const { spawn } = require('child_process');
 const ffmpegStatic = require('ffmpeg-static');
 const {createEditorIntelligence}=require('./editor-intelligence.cjs');
+const {buildResolveExport}=require('./resolve-export.cjs');
 const {createLocalAI}=require('./local-ai.cjs');
 const {createWhisperLocal}=require('./local-whisper.cjs');
 
@@ -1485,6 +1486,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ai:editor:brief', async (_event, payload) => editorAI.creativeBrief(payload));
   ipcMain.handle('ai:editor:match', async (_event, payload) => editorAI.rankCandidates(payload));
   ipcMain.handle('ai:editor:critique', async (_event, payload) => editorAI.critiqueTimeline(payload));
+  ipcMain.handle('ai:editor:director', async (_event, payload) => editorAI.directorSuggest(payload));
   ipcMain.handle('ai:editor:assemble', async (_event, payload={})=>{
     const count=Array.isArray(payload.candidates)?payload.candidates.length:0;
     appendLog('info','AI paper edit assembly started',{count});
@@ -1511,6 +1513,21 @@ app.whenReady().then(() => {
     if(chosen.canceled||!chosen.filePath)return{saved:false};
     await fs.promises.writeFile(chosen.filePath,data,'utf8');
     return{saved:true,path:chosen.filePath};
+  });
+  ipcMain.handle('edit:resolve', async (_event, payload={}) => {
+    const built=buildResolveExport(payload);
+    const name=String(payload.title||'Mathan HQ rough cut').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100)+'.fcpxml';
+    const chosen=await dialog.showSaveDialog(mainWindow,{
+      title:'Export editable timeline to DaVinci Resolve',defaultPath:name,
+      filters:[{name:'FCPXML editable timelines',extensions:['fcpxml']}]
+    });
+    if(chosen.canceled||!chosen.filePath)return{saved:false};
+    const xmlPath=chosen.filePath.toLowerCase().endsWith('.fcpxml')?chosen.filePath:chosen.filePath+'.fcpxml';
+    const notesPath=xmlPath.slice(0,-7)+'-director-notes.txt';
+    await fs.promises.writeFile(xmlPath,built.xml,'utf8');
+    await fs.promises.writeFile(notesPath,built.companion,'utf8');
+    appendLog('info','Editable Resolve timeline exported',{clips:built.exportedClips,warnings:built.warnings.length});
+    return{saved:true,path:xmlPath,notesPath,clips:built.exportedClips,warnings:built.warnings};
   });
   ipcMain.handle('ai:transcript', async (_event, assetId) => {
     const file = path.join(analysisFolder(assetId), 'transcript.json');

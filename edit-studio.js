@@ -6,6 +6,7 @@ const Core=window.MathanEditCore;
 if(!Core)return;
 let projectId='',selectedClip='',focusedAsset='',panel='brief',playhead=0,playing=false;
 let sceneUrl=null,monitorAsset='',dragging=null,sourceFilter='',busy=false;
+let previewMode='timeline',activeTimelineClip='',monitorSerial=0,monitorLoading=false,frameHandle=0,lastTick=0;
 let history={undo:[],redo:[]},selectedTabFromContext='brief';
 let scanState=null,unsubscribeAiEvents=null;
 const safe=(text)=>esc(String(text??''));
@@ -39,7 +40,7 @@ function syncBeat(clip){
  const i=project(),b=i?.workshop?.beats?.find(b=>b.id===clip.linkedBeatId);
  if(!b)return;
  Object.assign(b,{sourceInSeconds:clip.sourceInSeconds,sourceOutSeconds:clip.sourceOutSeconds,
-  mediaRole:clip.mediaRole,narrativeRole:clip.narrativeRole,editNotes:clip.editNotes||'',
+  mediaRole:clip.mediaRole,narrativeRole:clip.narrativeRole,editNotes:clip.editNotes||'',script:clip.script||'',
   duration:sec(Core.duration(clip))});
 }
 function syncAll(){
@@ -82,7 +83,7 @@ function fromCandidate(id){
 function changeClip(id,key,value){
  const c=editor()?.clips?.find(x=>x.id===id);if(!c)return;
  snapshot();
- if(key==='label'||key==='editNotes'||key==='narrativeRole')c[key]=String(value||'');
+ if(key==='label'||key==='editNotes'||key==='narrativeRole'||key==='script')c[key]=String(value||'');
  else if(key==='track'){
   if(!Core.move(editor(),id,value,c.timelineStart))return;
   c.mediaRole=value==='V2'?'B-roll':value==='A1'?'Voiceover':'A-roll';
@@ -109,7 +110,7 @@ function splitClip(){
 }
 function editOpen(id){
  const i=state.items.find(i=>i.id===id&&i.type==='Video');if(!i)return;
- projectId=id;ensure(i);selectedClip='';playhead=0;focusedAsset=i.assetIds?.[0]||'';panel='brief';history={undo:[],redo:[]};
+ projectId=id;ensure(i);selectedClip='';playhead=0;previewMode='timeline';activeTimelineClip='';monitorSerial++;focusedAsset=i.assetIds?.[0]||'';panel='brief';history={undo:[],redo:[]};
  scanState=null;
  if(unsubscribeAiEvents){unsubscribeAiEvents();unsubscribeAiEvents=null}
  if(window.ctrlhq?.ai?.onEvent)unsubscribeAiEvents=window.ctrlhq.ai.onEvent(ev=>{
@@ -125,6 +126,7 @@ function editOpen(id){
  $('editStudioModal').classList.add('open');renderShell();save(false);
 }
 function editClose(){
+ if(panel==='brief')saveDirection(false);
  if(unsubscribeAiEvents){unsubscribeAiEvents();unsubscribeAiEvents=null}
  scanState=null;
  pausePreview();
@@ -135,9 +137,9 @@ function editClose(){
 function renderShell(){
  const i=project(),ed=editor();if(!i||!ed)return;
  $('editStudioModal').innerHTML='<div class="edit-studio-box" onclick="event.stopPropagation()">'+
- '<div class="ed-top"><div class="ed-top-title"><strong>EDIT STUDIO — '+safe(i.title)+'</strong><span>Non-destructive story assembly · source previews, not a final render</span></div>'+
+ '<div class="ed-top"><div class="ed-top-title"><strong>EDIT STUDIO — '+safe(i.title)+'</strong><span>Non-destructive rough cut · editable DaVinci Resolve handoff</span></div>'+
  '<div class="ed-top-actions"><button class="ed-ai-toggle" onclick="MathanEdit.toggleAi()">Assistant</button>'+
- '<button onclick="MathanEdit.exportCSV()">Export shot list</button><button onclick="MathanEdit.exportJSON()">Backup edit</button>'+
+ '<button class="accent" onclick="MathanEdit.exportResolve()">Export to DaVinci Resolve</button><button onclick="MathanEdit.exportCSV()">Shot list</button><button onclick="MathanEdit.exportJSON()">Backup</button>'+
  '<button class="accent" onclick="MathanEdit.save()">Save</button><button title="Close Edit Studio" onclick="MathanEdit.close()">×</button></div></div>'+
  '<div id="edAiRunStatus" class="ed-run-status" role="status" aria-live="polite" hidden>'+
   '<div class="ed-run-row"><strong id="edAiRunTitle">Visual Skim</strong><span id="edAiRunMessage"></span>'+
@@ -148,14 +150,14 @@ function renderShell(){
  '<input class="ed-source-filter" id="edSourceFilter" placeholder="Find footage…" oninput="MathanEdit.filterMedia(this.value)"/>'+
  '<button class="ed-button" style="width:100%;margin-bottom:9px" onclick="MathanEdit.import()">＋ Import recording</button>'+
  '<div class="ed-source-list" id="edSourceList"></div></div></section>'+
- '<section class="ed-pane"><header><strong>Source / assembly monitor</strong><span id="edMonitorAsset">No source selected</span></header>'+
- '<div class="ed-monitor"><div class="ed-video-wrap"><video id="edVideo" controls playsinline preload="metadata" hidden></video><div id="edNoPreview" class="ed-no-preview">Select footage or a timeline clip to preview its original source. The timeline is an edit decision plan, not a composite renderer.</div></div>'+
- '<div class="ed-transport"><button onclick="MathanEdit.play()">▶ / ❚❚</button><button onclick="MathanEdit.skip(-5)">−5 s</button><button onclick="MathanEdit.skip(5)">+5 s</button>'+
+ '<section class="ed-pane"><header><strong>Timeline / source monitor</strong><span id="edMonitorAsset">No source selected</span></header>'+
+ '<div class="ed-monitor"><div class="ed-video-wrap"><video id="edVideo" controls playsinline preload="metadata" hidden></video><div id="edNoPreview" class="ed-no-preview">Press play to preview the assembled video cuts. Gaps show black; multi-track compositing is finalised in Resolve.</div></div>'+
+ '<div class="ed-transport"><button onclick="MathanEdit.timelinePlay()">▶ Timeline</button><button onclick="MathanEdit.play()">▶ / ❚❚</button><button onclick="MathanEdit.skip(-5)">−5 s</button><button onclick="MathanEdit.skip(5)">+5 s</button>'+
  '<input type="range" min="0" max="'+Math.max(10,Core.length(ed))+'" step=".1" value="0" id="edSeek" oninput="MathanEdit.seek(Number(this.value))"/>'+
  '<b id="edTime">'+Core.timecode(0,ed.fps)+'</b></div>'+
- '<div class="ed-meta-row"><span id="edSourceHint">Preview will use the original source file.</span><span id="edProjectLength"></span></div></div></section>'+
+ '<div class="ed-meta-row"><span id="edSourceHint">Timeline mode previews the uppermost video layer.</span><span id="edProjectLength"></span></div></div></section>'+
  '<aside class="ed-pane ed-ai-sidebar" id="edAiPane"><div class="ed-tabs">'+
- ['brief','references','find','inspect'].map(x=>'<button class="'+(panel===x?'active':'')+'" onclick="MathanEdit.panel(\''+x+'\')">'+({brief:'Vision',references:'References',find:'Find clips',inspect:'Inspector'}[x])+'</button>').join('')+
+ ['brief','director','references','find','inspect'].map(x=>'<button class="'+(panel===x?'active':'')+'" onclick="MathanEdit.panel(\''+x+'\')">'+({brief:'Vision',director:'Director',references:'References',find:'Find clips',inspect:'Inspector'}[x])+'</button>').join('')+
  '</div><div class="ed-ai-scroll" id="edAiContent"></div></aside></div>'+
  '<div class="ed-timeline"><div class="ed-timeline-tools"><strong>Timeline</strong>'+
  '<button onclick="MathanEdit.undo()" title="Undo Ctrl+Z">↶</button><button onclick="MathanEdit.redo()" title="Redo Ctrl+Shift+Z">↷</button>'+
@@ -167,7 +169,7 @@ function renderShell(){
  '<select id="edFPS" onchange="MathanEdit.fps(this.value)">'+[24,25,30,60].map(f=>'<option value="'+f+'" '+(ed.fps===f?'selected':'')+'>'+f+' FPS</option>').join('')+'</select></div>'+
  '<div class="ed-track-scroll" id="edTrackScroll"><div class="ed-tracks-body" id="edTracksBody"></div></div>'+
  '<div class="ed-timeline-summary" id="edPaceSummary"></div></div></div>';
- renderSources();renderTimeline();renderAiPane();attachMonitor();
+ renderSources();renderTimeline();renderAiPane();attachMonitor();syncTimelineMedia(false);
 }
 function sources(){
  const i=project(),ids=new Set([...(i?.assetIds||[]),...editor().clips.map(c=>c.sourceAssetId)]);
@@ -215,7 +217,7 @@ function renderPace(){
   long=ed.clips.filter(c=>Core.duration(c)>45).length,unverified=ed.clips.filter(c=>!c.verified).length;
  el.innerHTML='<strong>'+sec(length)+' planned</strong><span>'+clips+' clips</span><span>'+unverified+' unverified</span>'+
  (long?'<span>'+long+' longer than 45 s — check pacing</span>':'')+
- '<span>Timeline preview is source-only; Resolve still does the final edit.</span>';
+ '<span>Timeline playback shows the top video layer; advanced compositing remains in Resolve.</span>';
  if($('edProjectLength'))$('edProjectLength').textContent=sec(length)+' project length';
  if($('edSeek'))$('edSeek').max=Math.max(10,length);
 }
@@ -227,61 +229,147 @@ function updateTransport(){
 }
 function attachMonitor(){
  const v=$('edVideo');if(!v)return;
+ v.controls=false;v.playsInline=true;
  v.ontimeupdate=()=>{
-  const clip=editor()?.clips.find(c=>c.id===selectedClip);
-  if(clip&&monitorAsset===clip.sourceAssetId){
-   playhead=Math.min(Core.length(editor()),clip.timelineStart+Math.max(0,v.currentTime-clip.sourceInSeconds));
-   updateTransport();
-  }
+   if(previewMode!=='timeline'||!playing)return;
+   const c=Core.videoAt(editor(),playhead);
+   if(!c||c.id!==activeTimelineClip||monitorAsset!==c.sourceAssetId)return;
+   const next=c.timelineStart+Math.max(0,v.currentTime-c.sourceInSeconds);
+   if(next>=c.timelineStart+Core.duration(c)-.035){
+     playhead=Math.min(Core.length(editor()),c.timelineStart+Core.duration(c));
+     syncTimelineMedia(true);
+   }else if(next>=c.timelineStart-.1){playhead=Math.max(playhead,next);updateTransport()}
  };
- v.onended=()=>{playing=false};
- v.onerror=()=>{if($('edSourceHint'))$('edSourceHint').textContent='Preview codec unsupported here; footage remains available for FFmpeg analysis.'};
+ v.onended=()=>{
+   if(previewMode!=='timeline'){playing=false;return}
+   if(!playing)return;
+   const c=Core.videoAt(editor(),playhead);
+   if(c){playhead=c.timelineStart+Core.duration(c);syncTimelineMedia(true)}
+ };
+ v.onerror=()=>{
+   if($('edSourceHint'))$('edSourceHint').textContent='This source cannot play in Electron. Relink or transcode a preview; Resolve export still uses originals.';
+   if(playing)pausePreview();
+ };
 }
-function pausePreview(){const v=$('edVideo');if(v){v.pause();playing=false}}
-async function loadSource(id,seconds=0){
+function pausePreview(){
+ playing=false;monitorSerial++;
+ if(frameHandle){cancelAnimationFrame(frameHandle);frameHandle=0}
+ const v=$('edVideo');if(v)v.pause();
+}
+async function loadSource(id,seconds=0,opts={}){
  const a=asset(id),v=$('edVideo');if(!a||!v)return;
- pausePreview();focusedAsset=id;
+ if(!opts.timeline){pausePreview();previewMode='source';activeTimelineClip='';v.controls=true}
+ else{previewMode='timeline';v.controls=false}
+ const serial=++monitorSerial;
+ focusedAsset=id;
  try{
-  let url;
-  if(a.storage==='path'&&isNative()&&window.ctrlhq?.media){
-   if(!await window.ctrlhq.media.exists(a.path))throw new Error('Original footage moved. Relink it in Footage Pool.');
-   url=await window.ctrlhq.media.fileUrl(a.path);
-  }else{
-   const blob=await getBlob(a.id);
-   if(!blob)throw new Error('Source footage unavailable.');
-   if(sceneUrl)URL.revokeObjectURL(sceneUrl);
-   sceneUrl=URL.createObjectURL(blob);url=sceneUrl;
-  }
-  if(monitorAsset!==id||v.getAttribute('src')!==url){v.src=url;v.hidden=false;monitorAsset=id;
-   if($('edNoPreview'))$('edNoPreview').hidden=true}
-  const seek=()=>{try{v.currentTime=Math.max(0,seconds)}catch{}};
-  if(v.readyState>=1)seek();else v.onloadedmetadata=seek;
-  if($('edMonitorAsset'))$('edMonitorAsset').textContent=a.name;
-  if($('edSourceHint'))$('edSourceHint').textContent='Original source · '+sec(seconds);
+   let url;
+   if(a.storage==='path'&&isNative()&&window.ctrlhq?.media){
+     if(!await window.ctrlhq.media.exists(a.path))throw new Error('Original footage moved. Relink it in Footage Pool.');
+     url=await window.ctrlhq.media.fileUrl(a.path);
+   }else{
+     const blob=await getBlob(a.id);
+     if(!blob)throw new Error('Source footage unavailable.');
+     if(sceneUrl)URL.revokeObjectURL(sceneUrl);
+     sceneUrl=URL.createObjectURL(blob);url=sceneUrl;
+   }
+   if(serial!==monitorSerial||!editor())return;
+   const changed=monitorAsset!==id||v.getAttribute('src')!==url;
+   if(changed){v.src=url;monitorAsset=id}
+   v.hidden=false;
+   if($('edNoPreview'))$('edNoPreview').hidden=true;
+   const seek=()=>{
+     if(serial!==monitorSerial)return;
+     try{v.currentTime=Math.max(0,seconds)}catch{}
+     if(opts.autoplay&&playing&&previewMode==='timeline')
+       v.play().catch(()=>{if(playing)pausePreview();toast('This source cannot play in the app')});
+   };
+   if(v.readyState>=1)seek();else v.onloadedmetadata=seek;
+   if($('edMonitorAsset'))$('edMonitorAsset').textContent=a.name;
+   if($('edSourceHint'))$('edSourceHint').textContent=
+     opts.timeline?'Timeline · uppermost picture layer (audio mixing and overlays in Resolve)':
+      'Source preview · full original recording';
  }catch(e){
-  v.hidden=true;if($('edNoPreview')){$('edNoPreview').hidden=false;$('edNoPreview').textContent=e.message||'Preview unavailable'}
+   if(serial!==monitorSerial)return;
+   v.hidden=true;v.pause();
+   if($('edNoPreview')){$('edNoPreview').hidden=false;$('edNoPreview').textContent=e.message||'Preview unavailable'}
+   if(opts.timeline&&playing)pausePreview();
+ }finally{
+   if(serial===monitorSerial)monitorLoading=false;
+   if(!opts.timeline)renderSources();
  }
- renderSources();
+}
+function syncTimelineMedia(autoplay=false){
+ const ed=editor(),v=$('edVideo');if(!ed||!v)return;
+ const c=Core.videoAt(ed,playhead);
+ previewMode='timeline';v.controls=false;
+ if(!c){
+   activeTimelineClip='';monitorSerial++;monitorLoading=false;v.pause();v.hidden=true;
+   if($('edNoPreview')){$('edNoPreview').hidden=false;
+     $('edNoPreview').textContent='Timeline gap · no video at '+sec(playhead)}
+   if($('edMonitorAsset'))$('edMonitorAsset').textContent='Timeline gap';
+   if($('edSourceHint'))$('edSourceHint').textContent='Gaps are intentional black frames.';
+   updateTransport();return;
+ }
+ const timestamp=c.sourceInSeconds+Math.max(0,playhead-c.timelineStart);
+ if(c.id===activeTimelineClip&&monitorAsset===c.sourceAssetId&&!v.hidden){
+   if(Math.abs(v.currentTime-timestamp)>.2)try{v.currentTime=timestamp}catch{}
+   if(autoplay&&playing&&v.paused&&!monitorLoading)v.play().catch(()=>pausePreview());
+   updateTransport();return;
+ }
+ activeTimelineClip=c.id;monitorLoading=true;
+ loadSource(c.sourceAssetId,timestamp,{timeline:true,autoplay});
+ updateTransport();
+}
+function timelineTick(now){
+ frameHandle=0;
+ if(!playing||previewMode!=='timeline'||!editor())return;
+ const ed=editor(),v=$('edVideo'),dt=Math.max(0,Math.min(.15,(now-lastTick)/1000||0));
+ lastTick=now;
+ if(playhead>=Core.length(ed)-.01){playhead=Core.length(ed);pausePreview();updateTransport();return}
+ const c=Core.videoAt(ed,playhead);
+ if(!c){
+   playhead=Math.min(Core.length(ed),playhead+dt);
+   const next=Core.videoAt(ed,playhead);
+   if(next)syncTimelineMedia(true);else updateTransport();
+ }else if(c.id!==activeTimelineClip){
+   syncTimelineMedia(true);
+ }else if(!monitorLoading&&v&&!v.hidden&&v.readyState>=2&&!v.paused){
+   const actual=c.timelineStart+Math.max(0,v.currentTime-c.sourceInSeconds);
+   if(actual>=c.timelineStart+Core.duration(c)-.035){
+     playhead=c.timelineStart+Core.duration(c);syncTimelineMedia(true);
+   }else if(actual>=c.timelineStart-.1){playhead=Math.max(playhead,actual);updateTransport()}
+ }
+ if(playing)frameHandle=requestAnimationFrame(timelineTick);
 }
 function chooseClip(id){
- selectedClip=id;
+ pausePreview();selectedClip=id;
  const c=editor()?.clips.find(c=>c.id===id);
- if(c){playhead=c.timelineStart;if(c.sourceAssetId)loadSource(c.sourceAssetId,c.sourceInSeconds);}
+ if(c){playhead=c.timelineStart;syncTimelineMedia(false)}
  renderTimeline();renderInspector();
 }
 function selectTime(t){
  const ed=editor();if(!ed)return;
- playhead=Math.max(0,Math.min(Core.length(ed)+10,num(t)));
- const clip=Core.topAt(ed,playhead);
- if(clip?.sourceAssetId){
-  selectedClip=clip.id;
-  const sourceTime=clip.sourceInSeconds+(playhead-clip.timelineStart);
-  loadSource(clip.sourceAssetId,sourceTime);
- }
+ playhead=Math.max(0,Math.min(Core.length(ed),num(t)));
+ syncTimelineMedia(playing);
  updateTransport();renderInspector();
 }
 function seek(t){selectTime(t)}
-function play(){const v=$('edVideo');if(!v||v.hidden)return toast('Choose a supported local source to preview');if(v.paused){v.play().then(()=>playing=true).catch(()=>toast('This source cannot be played in the app'))}else pausePreview()}
+function timelinePlay(){if(previewMode==='timeline')play();else{previewMode='timeline';selectTime(playhead);play()}}
+function play(){
+ const v=$('edVideo');if(!v)return;
+ if(previewMode==='source'){
+   if(v.hidden)return toast('Select a local source first');
+   if(v.paused)v.play().catch(()=>toast('Source preview cannot play'));else v.pause();
+   return;
+ }
+ if(playing){pausePreview();return}
+ const ed=editor();if(!ed||!ed.clips.length)return toast('Add clips to the timeline first');
+ if(playhead>=Core.length(ed)-.01)playhead=0;
+ playing=true;lastTick=performance.now();
+ syncTimelineMedia(true);
+ frameHandle=requestAnimationFrame(timelineTick);
+}
 function drop(event,track){
  event.preventDefault();
  const type=event.dataTransfer.getData('application/x-mathan-type'),id=event.dataTransfer.getData('text/plain');
@@ -313,8 +401,9 @@ function renderInspector(){
 }
 function renderAiPane(){
  const el=$('edAiContent');if(!el||!editor())return;
- document.querySelectorAll('.ed-tabs button').forEach(b=>b.classList.toggle('active',b.textContent===({brief:'Vision',references:'References',find:'Find clips',inspect:'Inspector'}[panel])));
+ document.querySelectorAll('.ed-tabs button').forEach(b=>b.classList.toggle('active',b.textContent===({brief:'Vision',director:'Director',references:'References',find:'Find clips',inspect:'Inspector'}[panel])));
  if(panel==='brief')renderBrief(el);
+ if(panel==='director')renderDirector(el);
  if(panel==='references')renderRefs(el);
  if(panel==='find')renderMatches(el);
  if(panel==='inspect')renderInspection(el);
@@ -322,9 +411,16 @@ function renderAiPane(){
 function list(values,max=7){return (Array.isArray(values)?values:[]).slice(0,max).map(s=>'<li>'+safe(typeof s==='string'?s:s?.title||s?.purpose||'')+'</li>').join('')}
 function renderBrief(el){
  const i=project(),e=editor(),brief=e.brief;
- let result='<h4>Director’s brief</h4><p>Use the Journey, imported footage and references to shape a single strong final-video concept. AI proposes; you approve.</p>'+
+ let result='<h4>Creative direction</h4><p>Describe how the FINAL video should feel, even in ordinary language. These preferences stay with the project and guide the local AI.</p>'+
+ '<div class="ed-direction-form">'+
+ '<label>What are you imagining?<textarea id="edVision" rows="5" placeholder="I want this to feel like an overly serious documentary that slowly falls apart…">'+safe(e.creativeDirection?.vision||'')+'</textarea></label>'+
+ '<label>Tone<select id="edTone">'+['Dry humour with cinematic tension','Serious and cinematic','Chaotic comedy','Intimate documentary','Custom: follow written vision'].map(x=>'<option '+(x===(e.creativeDirection?.tone||'Dry humour with cinematic tension')?'selected':'')+'>'+safe(x)+'</option>').join('')+'</select></label>'+
+ '<label>Pacing<select id="edPacing">'+['Dynamic','Slow and atmospheric','Fast and energetic','Mostly quiet with sharp payoffs'].map(x=>'<option '+(x===(e.creativeDirection?.pacing||'Dynamic')?'selected':'')+'>'+safe(x)+'</option>').join('')+'</select></label>'+
+ '<label>What should the AI avoid?<textarea id="edAvoid" rows="2" placeholder="No forced memes, no invented dialogue, let awkward silences breathe…">'+safe(e.creativeDirection?.avoid||'')+'</textarea></label>'+
+ '<button class="ed-button accent" onclick="MathanEdit.saveDirection()">Save direction</button></div>'+
+ '<div class="ed-ai-actions">'+
  '<button class="ed-button accent" onclick="MathanEdit.generateBrief()" '+(busy?'disabled':'')+'>'+(busy?'Analysing…':brief?'Regenerate creative direction':'Build creative direction')+'</button>'+
- '<button class="ed-button" onclick="MathanEdit.critique()">Critique current cut</button>'+
+ '<button class="ed-button" onclick="MathanEdit.critique()">Critique current cut</button></div>'+
  '<p class="ed-small">Uses your selected AI provider (Ollama runs locally without API charges). Reference links without local video analysis are notes only.</p>';
  if(e.critique){
   const v=e.critique;
@@ -352,6 +448,75 @@ function renderBrief(el){
  }
  el.innerHTML=result;
 }
+
+function saveDirection(showToast=true){
+ const ed=editor();if(!ed)return;
+ // Do not wipe previously saved direction when the Vision form is not visible.
+ if(!$('edVision'))return;
+ const next={vision:$('edVision').value.trim().slice(0,6000),
+   tone:$('edTone')?.value||'',pacing:$('edPacing')?.value||'',
+   avoid:($('edAvoid')?.value||'').trim().slice(0,2000)};
+ if(JSON.stringify(next)===JSON.stringify(ed.creativeDirection))return;
+ snapshot();ed.creativeDirection=next;save(false);
+ if(showToast)toast('Creative direction saved for this video');
+}
+function renderDirector(el){
+ const ed=editor();
+ let h='<h4>AI Creative Director</h4><p>Ask for voice-overs, pacing, music and editing ideas. Suggestions use source-backed edit decisions, not invented footage. Nothing is placed without approval.</p>'+
+ '<label>Tell the Director what you want to change<textarea id="edDirectorAsk" rows="4" placeholder="This section is too serious. Make it feel like a military documentary slowly falling apart."></textarea></label>'+
+ '<button class="ed-button accent" onclick="MathanEdit.askDirector()" '+(busy?'disabled':'')+'>'+(busy?'Thinking…':'Get recommendations')+'</button>'+
+ '<p class="ed-small">Ollama stays local in Ollama mode. Select a clip first to include it in your request; AI may still recommend nearby moments.</p>';
+ for(const msg of (ed.directorChat||[]).slice(-8)){
+   h+='<div class="ed-director-chat"><small>'+safe(msg.role==='user'?'You':'Director')+'</small><p>'+safe(msg.text||'')+'</p></div>';
+ }
+ for(const item of (ed.directorAdvice||[]).slice(-30)){
+   const c=ed.clips.find(c=>c.id===item.clipId);
+   h+='<div class="ed-section ed-director-card">'+
+    '<span class="ed-tag">'+safe(item.type)+' · '+sec(item.timelineSeconds)+'</span>'+
+    '<strong>'+safe(item.title||'Edit idea')+'</strong><small>Footage: '+safe(c?.label||item.sourceLabel||'Source clip removed')+'</small>'+
+    (item.script?'<p class="ed-script">“'+safe(item.script)+'”</p>':'')+
+    (item.action?'<p>'+safe(item.action)+'</p>':'')+
+    (item.delivery?'<small>Delivery: '+safe(item.delivery)+'</small>':'')+
+    '<small>Why: '+safe(item.why||'')+'</small>'+
+    '<div class="ed-ai-actions"><button class="ed-button" onclick="MathanEdit.seek('+num(item.timelineSeconds)+')">Jump to time</button>'+
+    (item.placed?'<span class="ed-tag">Added to timeline</span>':
+      '<button class="ed-button accent" onclick="MathanEdit.placeDirector('+JSON.stringify(item.id).replace(/"/g,'&quot;')+')">Add '+(item.type==='voiceover'?'VO placeholder':'edit marker')+'</button>')+
+    '</div></div>';
+ }
+ el.innerHTML=h;
+}
+async function askDirector(){
+ const ed=editor(),input=$('edDirectorAsk')?.value.trim()||'Find narration gaps, stronger transitions and edit styles matching my vision.';
+ if(!ed?.clips?.length)return toast('Add clips to the timeline before asking the Director');
+ if(!window.ctrlhq?.ai?.editorDirector)return toast('The Director feature needs the updated desktop application');
+ await withBusy('Director recommendations',async()=>{
+   const response=await window.ctrlhq.ai.editorDirector({
+     message:(selectedClip?'Focused clip: '+selectedClip+'. ':'')+input,direction:ed.creativeDirection,
+     history:(ed.directorChat||[]).slice(-8),brief:JSON.stringify(ed.brief||project()?.workshop?.premise||''),
+     references:refs().map(r=>({title:r.title,notes:r.notes,style:r.style?.editingRules||[]})),
+     clips:ed.clips.map(c=>({id:c.id,label:c.label,track:c.track,role:c.narrativeRole,
+       timelineStart:c.timelineStart,duration:Core.duration(c),verified:c.verified,notes:c.editNotes||''}))
+   });
+   snapshot();ed.directorChat=[...(ed.directorChat||[]),{role:'user',text:input},
+     {role:'assistant',text:response.reply||'Recommendations are ready.'}].slice(-20);
+   ed.directorAdvice=[...(response.suggestions||[]),...(ed.directorAdvice||[])].slice(0,60);
+   save(false);panel='director';toast((response.suggestions||[]).length+' edit recommendations ready');
+ });
+}
+function placeDirector(id){
+ const ed=editor(),suggestion=(ed?.directorAdvice||[]).find(a=>a.id===id);
+ if(!suggestion||suggestion.placed)return;
+ const voice=suggestion.type==='voiceover';
+ const clip=addClip({track:voice?'A1':'N1',
+   timelineStart:suggestion.timelineSeconds,sourceInSeconds:0,
+   sourceOutSeconds:voice?Math.max(1,suggestion.durationSeconds||6):Math.max(1,Math.min(5,suggestion.durationSeconds||3)),
+   label:(voice?'VO: ':'EDIT: ')+suggestion.title,
+   mediaRole:voice?'Voiceover':'Note',narrativeRole:'Setup',
+   script:voice?suggestion.script:'',editNotes:[suggestion.action,suggestion.why,suggestion.delivery].filter(Boolean).join(' · '),
+   aiGenerated:true,verified:false});
+ if(clip){suggestion.placed=true;save(false);panel='director';renderAiPane();toast(voice?'Voice-over placeholder added to A1':'Edit marker added to N1')}
+}
+
 function refs(){return editor()?.references||[]}
 function renderRefs(el){
  const e=editor();let h='<h4>Style references</h4><p>Compare the edit grammar of inspirations, not their exact jokes, footage or scripts.</p>'+
@@ -408,6 +573,7 @@ function renderInspection(el){
  '<label>Narrative function<select onchange="MathanEdit.field(\''+c.id+'\',\'narrativeRole\',this.value)">'+
  ['Hook','Setup','Failure','Progress','Turning point','Payoff','Conclusion','B-roll'].map(r=>'<option '+(r===c.narrativeRole?'selected':'')+'>'+r+'</option>').join('')+'</select></label>'+
  '<label>Editing notes<textarea id="edClipNotes" onchange="MathanEdit.field(\''+c.id+'\',\'editNotes\',this.value)">'+safe(c.editNotes||'')+'</textarea></label>'+
+ (c.track==='A1'&&!c.sourceAssetId?'<label>Voice-over script<textarea onchange="MathanEdit.field(\''+c.id+'\',\'script\',this.value)">'+safe(c.script||'')+'</textarea></label>':'')+
  '<small>Source: '+safe(asset(c.sourceAssetId)?.name||'Voiceover / note only')+'</small>'+
  '<small>Range: '+sec(c.sourceInSeconds)+' → '+sec(c.sourceOutSeconds)+' ('+sec(Core.duration(c))+')</small>'+
  '<span class="ed-tag">'+(c.verified?'Verified by creator':'Not verified')+'</span>'+
@@ -486,12 +652,14 @@ async function analyseRef(id){
 }
 async function generateBrief(){
  const i=project();if(!i||!window.ctrlhq?.ai?.editorBrief)return toast('Open an installed desktop build with a configured AI provider');
+ saveDirection(false);
  await withBusy('Creative direction',async()=>{
   const journey=(state.journeys||[]).find(j=>j.id===i.journeyId);
   const payload={project:{title:i.title,premise:i.workshop.premise,promise:i.workshop.viewerPromise,
     journey:journey?.title,chapter:journey?.chapter,threads:journey?.openThreads,target:i.workshop.targetLength,
     beats:(i.workshop.beats||[]).map(b=>({role:b.narrativeRole||b.type,label:b.label,verified:b.verified,source:b.source})),
-    footage:sources().map(a=>({name:a.name,role:a.footageRole,suggestions:a.analysis?.suggestions?.length||0}))},
+    footage:sources().map(a=>({name:a.name,role:a.footageRole,suggestions:a.analysis?.suggestions?.length||0})),
+    creativeDirection:editor().creativeDirection},
     references:refs()};
   const brief=await window.ctrlhq.ai.editorBrief(payload);
   snapshot();editor().brief=brief;save(false);toast('A creative direction is ready to review');
@@ -501,8 +669,9 @@ async function critiqueCut(){
  const ed=editor();
  if(!ed?.clips?.length)return toast('Place clips on the timeline first');
  if(!window.ctrlhq?.ai?.editorCritique)return toast('Update the app for AI critique');
+ saveDirection(false);
  await withBusy('Timeline critique',async()=>{
-  const result=await window.ctrlhq.ai.editorCritique({brief:JSON.stringify(ed.brief||project().workshop.premise||''),
+  const result=await window.ctrlhq.ai.editorCritique({brief:JSON.stringify({brief:ed.brief||project().workshop.premise||'',direction:ed.creativeDirection}),
    clips:ed.clips.map(c=>({id:c.id,track:c.track,timelineStart:c.timelineStart,duration:Core.duration(c),
     label:c.label,role:c.narrativeRole,verified:c.verified,notes:c.editNotes||''}))});
   snapshot();ed.critique=result;save(false);panel='brief';toast('Timeline critique updated');
@@ -584,6 +753,7 @@ function collectAssemblyCandidates(){
  return Core.cleanAssemblyCandidates(found);
 }
 async function autoAssembleAll(){
+ if(panel==='brief')saveDirection(false);
  const i=project(),ed=editor();
  if(!i||!ed)return;
  if(busy)return toast('An AI operation is still running.');
@@ -596,7 +766,7 @@ async function autoAssembleAll(){
  await withBusy('AI assembly',async()=>{
   const journey=(state.journeys||[]).find(x=>x.id===i.journeyId);
   const brief=JSON.stringify({title:i.title,premise:i.workshop.premise,promise:i.workshop.viewerPromise,
-    direction:ed.brief?.logline,acts:ed.brief?.acts?.map(a=>({title:a.title,purpose:a.purpose})),
+    direction:ed.brief?.logline,creatorVision:ed.creativeDirection,acts:ed.brief?.acts?.map(a=>({title:a.title,purpose:a.purpose})),
     target:i.workshop.targetLength});
   const plan=await window.ctrlhq.ai.editorAssemble({brief,journey:journey?.title||'',
     candidates:found.map(x=>({id:x.id,assetId:x.assetId,asset:x.asset,title:x.title,
@@ -675,7 +845,7 @@ async function findMatches(){
  await withBusy('Footage matching',async()=>{
   const rows=await buildIndex();
   if(!rows.length){toast('No indexed candidates. Use Skim on a recording, then search again.');return}
-  const result=await window.ctrlhq.ai.editorMatch({query:ed.query,brief:JSON.stringify(ed.brief||project().workshop.premise),candidates:rows});
+  const result=await window.ctrlhq.ai.editorMatch({query:ed.query,brief:JSON.stringify({brief:ed.brief||project().workshop.premise,direction:ed.creativeDirection}),candidates:rows});
   const byId=new Map(rows.map(r=>[r.id,r]));
   ed.candidates=(result.matches||[]).map(m=>({...byId.get(m.id),...m,
    storyRole:m.role==='B-roll'?'Progress':m.role,role:m.role,assetId:byId.get(m.id)?.assetId})).filter(c=>c.assetId);
@@ -694,11 +864,27 @@ async function saveExport(filename,text){
  if(window.ctrlhq?.editing?.export){const r=await window.ctrlhq.editing.export({filename,data:text});if(r?.saved)toast('Export saved')}
  else{navigator.clipboard?.writeText(text).then(()=>toast('Copied to clipboard (desktop export unavailable)'))}
 }
+async function exportResolve(){
+ if(panel==='brief')saveDirection(false);
+ if(!window.ctrlhq?.editing?.resolve)return toast('Update the desktop app for DaVinci Resolve export');
+ const ed=editor();if(!ed?.clips?.length)return toast('Add clips to the timeline before exporting');
+ try{
+   const result=await window.ctrlhq.editing.resolve({
+     title:project()?.title||'Mathan HQ Rough Cut',
+     timeline:ed,
+     assets:state.assets.filter(a=>ed.clips.some(c=>c.sourceAssetId===a.id))
+       .map(a=>({id:a.id,name:a.name,path:a.path,kind:a.kind,storage:a.storage,durationSeconds:a.durationSeconds}))
+   });
+   if(!result?.saved)return;
+   const warnings=result.warnings||[];
+   toast('Exported '+result.clips+' editable clips to Resolve'+(warnings.length?' · '+warnings.length+' source warning(s); see director notes':'')+'.');
+ }catch(e){toast(e?.message||'Resolve export failed')}
+}
 function exportCSV(){const name=(project()?.title||'video').replace(/[^a-zA-Z0-9 _-]/g,'_');saveExport(name+'-edit-decisions.csv',csv())}
 function exportJSON(){const name=(project()?.title||'video').replace(/[^a-zA-Z0-9 _-]/g,'_');saveExport(name+'-edit-plan.json',JSON.stringify({project:project()?.title,videoId:projectId,editor:editor(),assets:state.assets.filter(a=>(project()?.assetIds||[]).includes(a.id)).map(a=>({id:a.id,name:a.name,path:a.path,kind:a.kind}))},null,2))}
-function setPanel(p){panel=p;renderAiPane()}
+function setPanel(p){if(panel==='brief'&&p!=='brief')saveDirection(false);panel=p;renderAiPane()}
 function toggleAi(){$('edAiPane')?.classList.toggle('open')}
-function saveEdit(){syncAll();toast('Edit Studio saved to project')}
+function saveEdit(){if(panel==='brief')saveDirection(false);syncAll();toast('Edit Studio saved to project')}
 function shortcuts(e){
  if(!$('editStudioModal')?.classList.contains('open'))return;
  const typing=['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable;
@@ -711,14 +897,14 @@ window.MathanEdit={
  import:importMedia,filterMedia:v=>{sourceFilter=v;renderSources();if($('edSourceFilter'))$('edSourceFilter').value=v},
  select:(e,id)=>{e.stopPropagation();chooseClip(id)},dragSource,dragClip,drop,
  resize,undo:()=>restore('undo'),redo:()=>restore('redo'),split:splitClip,remove:removeClip,
- seek,skip:v=>seek(playhead+v),play,lane:e=>{if(e.target.classList.contains('ed-track-lane'))seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom)},
+ seek,skip:v=>seek(playhead+v),play,timelinePlay,lane:e=>{if(e.target.classList.contains('ed-track-lane'))seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom)},
  ruler:e=>seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom),
  snap:v=>updateToggle('snap',v),zoom:changeZoom,fps:v=>updateToggle('fps',num(v)),field:changeClip,verify,
- panel:setPanel,toggleAi,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,transcript:transcriptScan,
+ panel:setPanel,toggleAi,saveDirection,askDirector,placeDirector,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,transcript:transcriptScan,
  dismissScan:()=>{if(scanState&&!scanState.active){scanState=null;updateScanBanner()}},
  scanFocused:()=>focusedAsset?scan(focusedAsset,$('edScanDepth')?.value||'quick'):toast('Select a video in the Media bin first'),
  assembleAll:autoAssembleAll,restoreAssembly:restorePreviousAssembly,
- find:findMatches,accept:fromCandidate,ignore,previewCandidate,exportCSV,exportJSON
+ find:findMatches,accept:fromCandidate,ignore,previewCandidate,exportResolve,exportCSV,exportJSON
 };
 window.openEditStudio=editOpen;
 document.addEventListener('keydown',shortcuts);
