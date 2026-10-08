@@ -87,7 +87,11 @@
       references:Array.isArray(edit.references)?edit.references:[],
       assemblyBackups:Array.isArray(edit.assemblyBackups)?edit.assemblyBackups.slice(-3):[],
       assemblyInfo:edit.assemblyInfo||null,
-      brief:edit.brief||null,critique:edit.critique||null,candidates:Array.isArray(edit.candidates)?edit.candidates:[],
+      brief:edit.brief||null,critique:edit.critique||null,
+      creativeDirection:edit.creativeDirection&&typeof edit.creativeDirection==='object'?edit.creativeDirection:{vision:'',tone:'Dry humour with cinematic tension',pacing:'Dynamic',avoid:''},
+      directorAdvice:Array.isArray(edit.directorAdvice)?edit.directorAdvice:[],
+      directorChat:Array.isArray(edit.directorChat)?edit.directorChat.slice(-20):[],
+      candidates:Array.isArray(edit.candidates)?edit.candidates:[],
       decisions:edit.decisions||{},query:edit.query||''};
     const existing=new Set(timeline.clips.map(c=>c.linkedBeatId).filter(Boolean));
     const edge={V1:0,V2:0,A1:0,N1:0};
@@ -153,6 +157,12 @@
     return [...timeline.clips].filter(c=>t>=c.timelineStart&&t<c.timelineStart+duration(c))
       .sort((a,b)=>order.indexOf(a.track)-order.indexOf(b.track))[0]||null;
   }
+  // Preview only the topmost playable VIDEO layer. A1/N1 are not picture.
+  function videoAt(timeline,time){
+    const t=positive(time);
+    return [...(timeline.clips||[])].filter(c=>(c.track==='V2'||c.track==='V1')&&c.sourceAssetId&&t>=c.timelineStart&&t<c.timelineStart+duration(c))
+      .sort((a,b)=>(a.track==='V2'?0:1)-(b.track==='V2'?0:1))[0]||null;
+  }
   function timecode(seconds,fps=30){
     const frames=Math.floor(positive(seconds)*fps+.00001),f=frames%fps,s=Math.floor(frames/fps)%60,
       m=Math.floor(frames/(fps*60))%60,h=Math.floor(frames/(fps*3600));
@@ -170,5 +180,5 @@
         c.mediaRole,c.narrativeRole,c.label,c.verified?'yes':'no',c.editNotes||c.script||''].map(quote).join(','));
     }return lines.join('\r\n');
   }
-  return{trackDefs,initialize,cleanClip,cleanAssemblyCandidates,trimReviewWindow,createAssembly,move,trim,split,deleteClip,insert,duration,length,snapped,topAt,timecode,csv,clone};
+  return{trackDefs,initialize,cleanClip,cleanAssemblyCandidates,trimReviewWindow,createAssembly,move,trim,split,deleteClip,insert,duration,length,snapped,topAt,videoAt,timecode,csv,clone};
 });
