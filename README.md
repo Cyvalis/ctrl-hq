@@ -1,3 +1,24 @@
+# MATHAN HQ v0.10.2 — Visual Skim visibility and diagnostics
+
+This maintenance release addresses the case where Visual Skim activates the PC briefly without showing an outcome.
+
+- **Visible progress strip:** Edit Studio now reports video preparation, frame extraction (e.g. 8/16 frames), local vision analysis batches, and final candidate counts without having to open another view.
+- **Persistent errors:** Ollama connection/model failures, FFmpeg errors and invalid scan responses remain visible in Edit Studio instead of disappearing behind the full-screen editor.
+- **Vision model preflight:** Before extracting frames, confirm the chosen AI provider actually has a working vision model. In Ollama mode, a text-only model is not sufficient.
+- **Automatic results:** When the skim succeeds, Edit Studio switches to the Find clips panel and opens the Assistant drawer even in compact windows.
+- **Useful empty results:** If no clips are suggested, say so and suggest a more specific story goal or Detailed mode. Zero results are no longer indistinguishable from a silent failure.
+- **Lower local VRAM demand:** Local vision batches contain 4 sampled frames rather than 8, helping 12 GB GPUs run inference more comfortably alongside streaming/gaming.
+- **No paid fallback:** Ollama mode remains local-only. These changes do not alter provider settings or upload any source video.
+- **Logging:** The desktop log now records Visual Skim start, success or error, plus sampled frames/candidate counts (but not private video frame content).
+
+## First troubleshooting check
+
+In Settings → AI provider, confirm Ollama is connected **and** a compatible vision model is installed and selected (e.g. `gemma3:4b`). Then open **Stories → Edit Studio**, choose a file, and press **Visual skim**.
+
+The progress strip should advance through frame extraction and local inference. On completion, the Find clips Assistant should open and display the returned suggestions; otherwise a persistent error reports what failed. All saved video/Story Room data and the `%APPDATA%\\ctrl-hq` identity are preserved.
+
+---
+
 # MATHAN HQ v0.10.1 — Ollama-first, no token bills
 
 AI defaults to **local Ollama** in this release, even on an existing installation that has an OpenAI API key saved. No OpenAI calls are made in Ollama mode. To use a paid provider, explicitly select **OpenAI · Optional paid API** in Settings → AI provider.
