@@ -2,6 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const os=require('node:os');
 const Core=require('../edit-core.js');
 const {createEditorIntelligence}=require('../editor-intelligence.cjs');
 const root=path.resolve(__dirname,'..');
@@ -111,4 +112,71 @@ test('editor bridge uses secure existing API key and does not mutate userData pa
  assert.match(electron,/editorAI\.rankCandidates/);
  assert.match(electron,/app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'ctrl-hq'\)\)/);
  assert.doesNotMatch(studio,/openaiApiKey\s*:/);
+});
+
+test('visual skim preflights Ollama vision before doing any extraction',async()=>{
+ const folder=await fs.promises.mkdtemp(path.join(os.tmpdir(),'mathan-vision-preflight-'));
+ const video=path.join(folder,'footage.mp4');
+ await fs.promises.writeFile(video,'fake source file');
+ let ranFFmpeg=false,events=[];
+ try{
+  const ai=createEditorIntelligence({
+   ensureVisionProvider:async()=>{throw new Error('No compatible Ollama vision model found.');},
+   aiPreferences:()=>({provider:'ollama'}),
+   probeMediaFile:async()=>{throw new Error('Must not probe before vision preflight');},
+   runProcess:async()=>{ranFFmpeg=true;return{stdout:'',stderr:''}},
+   sendAiEvent:e=>events.push(e),analysisFolder:()=>folder,ffmpegBinary:()=>process.execPath
+  });
+  await assert.rejects(()=>ai.deepScan({assetId:'a1',filePath:video}),/No compatible Ollama vision model/);
+  assert.equal(ranFFmpeg,false);
+  assert.equal(events.at(0).operation,'editor-scan');
+  assert.equal(events.at(0).phase,'prepare');
+ }finally{await fs.promises.rm(folder,{recursive:true,force:true})}
+});
+test('local visual skim emits visible extraction and inference stages plus accurate result count',async()=>{
+ const folder=await fs.promises.mkdtemp(path.join(os.tmpdir(),'mathan-skim-progress-'));
+ const video=path.join(folder,'raid.mp4');await fs.promises.writeFile(video,'fake source file');
+ let modelCalls=0,events=[];
+ try{
+  const ai=createEditorIntelligence({
+   ensureVisionProvider:async()=>({provider:'ollama',model:'gemma3:4b'}),
+   aiPreferences:()=>({provider:'ollama'}),
+   probeMediaFile:async()=>({durationSeconds:120,hasVideo:true}),
+   ffmpegBinary:()=>process.execPath,analysisFolder:()=>folder,
+   runProcess:async(_exe,args)=>{
+    const filename=args.at(-1);
+    await fs.promises.mkdir(path.dirname(filename),{recursive:true});
+    await fs.promises.writeFile(filename,Buffer.from([0xff,0xd8,0xff,0xd9]));
+    return{stdout:'',stderr:''};
+   },
+   modelJson:async()=>{modelCalls++;return{suggestions:[{
+    frameIndex:0,role:'B-roll',title:'Establishing shot',reason:'Useful geography',confidence:'medium'
+   }]}},
+   sendAiEvent:e=>events.push(e)
+  });
+  const result=await ai.deepScan({assetId:'raid',filePath:video,detail:'quick'});
+  assert.equal(result.framesInspected,16);
+  assert.equal(modelCalls,4); // Four frames per local inference call.
+  assert.equal(result.suggestions.length,4);
+  assert.ok(events.some(e=>e.phase==='frames'&&e.message.includes('16/16')));
+  assert.ok(events.some(e=>e.phase==='vision'&&e.message.includes('4/4')));
+  assert.equal(events.at(-1).phase,'done');
+  assert.match(events.at(-1).message,/4 candidates/);
+  assert.equal(events.at(-1).progress,100);
+  assert.ok(events.every(e=>e.operation==='editor-scan'));
+ }finally{await fs.promises.rm(folder,{recursive:true,force:true})}
+});
+test('Edit Studio keeps persistent scan progress and opens the correct results panel',()=>{
+ assert.match(studio,/id="edAiRunStatus"/);
+ assert.match(studio,/role="status" aria-live="polite"/);
+ assert.match(studio,/scanState\.progress/);
+ assert.match(studio,/updateScanBanner\(\)/);
+ assert.match(studio,/unsubscribeAiEvents/);
+ assert.match(studio,/operation!=='editor-scan'/);
+ assert.match(studio,/\$\('edAiPane'\)\?\.classList\.add\('open'\)/);
+ assert.match(studio,/panel='find';renderAiPane\(\)/);
+ assert.match(studio,/scanFailure\(/);
+ assert.match(styles,/\.ed-run-status\[hidden\]\{display:none!important\}/);
+ assert.match(electron,/Visual skim failed: /);
+ assert.match(electron,/No compatible Ollama vision model found/);
 });
