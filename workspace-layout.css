@@ -161,6 +161,8 @@ html[data-sidebar-mode="auto"] .shell { --workspace-sidebar:clamp(204px,17.5vw,2
   html[data-sidebar-mode="auto"] .sidebar .nav button { justify-content:center; padding:8px 4px; }
   html[data-sidebar-mode="auto"] .sidebar .nav .symbol { width:auto; flex:none; font-size:18px; }
   html[data-sidebar-mode="auto"] .sidebar-health { grid-template-columns:1fr; justify-items:center; }
+  html[data-sidebar-mode="auto"] .workspace-more summary span:first-child{display:none;}
+  html[data-sidebar-mode="auto"] .workspace-more summary{text-align:center;}
 }
 @media(max-width:1020px) {
   html[data-sidebar-mode="expanded"] .shell { --workspace-sidebar:72px; }
