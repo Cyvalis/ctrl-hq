@@ -61,3 +61,36 @@ test('missing assets skip with warning, and prevent empty export',()=>{
    assert.throws(()=>buildResolveExport({title:'Missing',timeline,assets}),/No playable local media/);
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 });
+
+
+test('Director rejects fabricated clip IDs and keeps suggestions as optional proposals',async()=>{
+ const {createEditorIntelligence}=require('../editor-intelligence.cjs');
+ const ai=createEditorIntelligence({
+   modelJson:async()=>({reply:'Let the failure breathe.',suggestions:[
+     {clipId:'fabricated',type:'voiceover',title:'fake',script:'wrong'},
+     {clipId:'real',type:'voiceover',title:'Contrast',script:'I was incredibly prepared.',
+      offsetSeconds:999,durationSeconds:9,why:'Undercuts confidence'}
+   ]}),sendAiEvent:()=>{}
+ });
+ const result=await ai.directorSuggest({direction:{vision:'dry humour',avoid:'forced memes'},
+   clips:[{id:'real',label:'Opening',track:'V1',timelineStart:10,duration:5,notes:'Nervous preparation'}]});
+ assert.equal(result.suggestions.length,1);
+ assert.equal(result.suggestions[0].clipId,'real');
+ assert.equal(result.suggestions[0].timelineSeconds,14.75);
+ assert.equal(result.suggestions[0].reviewRequired,true);
+ assert.equal(result.suggestions[0].placed,false);
+});
+test('integration has Resolve-first button, approved VO placeholder and protected local IPC',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'..','edit-studio.js'),'utf8');
+ const electron=fs.readFileSync(path.join(__dirname,'..','electron.cjs'),'utf8');
+ const preload=fs.readFileSync(path.join(__dirname,'..','preload.cjs'),'utf8');
+ assert.match(source,/Export to DaVinci Resolve/);
+ assert.match(source,/MathanEdit\.saveDirection/);
+ assert.match(source,/MathanEdit\.askDirector/);
+ assert.match(source,/function timelineTick/);
+ assert.match(source,/function syncTimelineMedia/);
+ assert.match(source,/function placeDirector/);
+ assert.match(electron,/ipcMain\.handle\('edit:resolve'/);
+ assert.match(electron,/ipcMain\.handle\('ai:editor:director'/);
+ assert.match(preload,/ipcRenderer\.invoke\('edit:resolve'/);
+});
