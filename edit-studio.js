@@ -161,6 +161,7 @@ function renderShell(){
  '<button onclick="MathanEdit.undo()" title="Undo Ctrl+Z">↶</button><button onclick="MathanEdit.redo()" title="Redo Ctrl+Shift+Z">↷</button>'+
  '<button onclick="MathanEdit.split()" title="Split selected clip at playhead">Split</button><button onclick="MathanEdit.remove()" title="Remove selected clip">Delete</button>'+
  '<button class="ed-assemble-action" onclick="MathanEdit.assembleAll()" '+(busy?'disabled':'')+' title="AI creates a new timeline draft from all found footage">AI assemble all</button>'+
+ '<button id="edRestoreAssembly" onclick="MathanEdit.restoreAssembly()" '+(ed.assemblyBackups?.length?'':'disabled')+' title="Return to the last saved cut">Restore previous</button>'+
  '<label><input type="checkbox" '+(ed.snap?'checked':'')+' onchange="MathanEdit.snap(this.checked)"/>Snap</label>'+
  '<span class="spacer"></span><label>Zoom <input type="range" min="3" max="45" step="1" value="'+ed.zoom+'" oninput="MathanEdit.zoom(this.value)"/></label>'+
  '<select id="edFPS" onchange="MathanEdit.fps(this.value)">'+[24,25,30,60].map(f=>'<option value="'+f+'" '+(ed.fps===f?'selected':'')+'>'+f+' FPS</option>').join('')+'</select></div>'+
@@ -625,6 +626,7 @@ async function autoAssembleAll(){
     message:'Placed all '+assembly.assembledCount+' found clips in story order ('+
       sec(assembly.totalDuration)+'). One-second boundary trims applied where possible. Previous edit saved.'};
   updateScanBanner();renderAiPane();
+  const restoreButton=$('edRestoreAssembly');if(restoreButton)restoreButton.disabled=false;
   toast(assembly.assembledCount+' clips assembled — review the new cut');
  });
 }
@@ -640,6 +642,7 @@ function restorePreviousAssembly(){
  ed.assemblyInfo=Core.clone(saved.assemblyInfo);
  if(typeof setItemAssetLinks==='function')setItemAssetLinks(i.id,i.assetIds);
  selectedClip='';playhead=0;syncAll();renderTimeline();renderInspector();
+ const restoreButton=$('edRestoreAssembly');if(restoreButton)restoreButton.disabled=!backups.length;
  renderAiPane();toast('Previous timeline and storyboard restored.');
 }
 async function buildIndex(){
