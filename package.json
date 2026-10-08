@@ -1,6 +1,6 @@
 {
   "name": "ctrl-hq",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "private": true,
   "description": "JackMathan creator studio for journeys, footage intelligence, story building and live production",
   "main": "electron.cjs",
@@ -29,7 +29,11 @@
       "story-room.js",
       "story-room.css",
       "workspace-layout.js",
-      "workspace-layout.css"
+      "workspace-layout.css",
+      "edit-core.js",
+      "edit-studio.js",
+      "edit-studio.css",
+      "editor-intelligence.cjs"
     ],
     "win": {
       "target": "nsis"
