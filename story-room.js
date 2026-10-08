@@ -186,6 +186,7 @@
 
   function srRenderFootagePool(){
     var root=document.querySelector('#library');if(!root)return;
+    (state.assets||[]).forEach(function(a){a.footageRole=a.footageRole||srDefaultRole(a);a.journeyId=a.journeyId||'';a.sourceKind=a.sourceKind||'Off-stream';a.sourceStreamId=a.sourceStreamId||'';a.durationSeconds=Number(a.durationSeconds)||0;if(a.analysis===undefined)a.analysis=null;});
     var q=(search||'').trim().toLowerCase();
     var role=window.srFootageRoleFilter||'All',journey=window.srFootageJourneyFilter||'All';
     var assets=state.assets.filter(function(a){
