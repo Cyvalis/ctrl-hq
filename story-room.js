@@ -468,12 +468,6 @@
       return '<option value="">'+(list.length?'Automatic':'No installed models found')+'</option>'+
         list.map(m=>'<option value="'+esc(m.name)+'" '+(m.name===selected?'selected':'')+'>'+esc(m.name)+(m.vision?' · vision':'')+'</option>').join('');
     };
-    const modelPanel='<div class="ai-local-row"><label class="field"><span>Text / story model</span><select onchange="srSetLocalModel(\'textModel\',this.value)">'+optionList('text')+'</select></label>'+
-      '<label class="field"><span>Visual reference / frame model</span><select onchange="srSetLocalModel(\'visionModel\',this.value)">'+optionList('vision')+'</select></label></div>'+
-      '<div class="review-copy">Recommended for a 12 GB GPU: <code>qwen3:8b</code> for text and <code>qwen3-vl:8b</code> for images. A lighter vision alternative is <code>gemma3:4b</code>. Install only the models you want:</div>'+
-      '<div class="ai-command"><code>ollama pull qwen3:8b</code><button class="ghost" onclick="GenUI.copy">Copy</button></div>';
-    // Buttons use the app clipboard helper rather than any remote action.
-    const commands='<div class="ai-models"><code>ollama pull qwen3:8b</code><code>ollama pull qwen3-vl:8b</code><code>ollama pull gemma3:4b</code></div>';
     const whisper='<div class="ai-local-row"><div class="field"><span>Local whisper.cpp executable</span><div class="ai-path-line"><input readonly value="'+esc(srAiStatus.whisperCli||'')+'" placeholder="Optional: whisper-cli.exe"/><button class="secondary" onclick="srSetWhisperPath(\'cli\')">Browse</button></div></div>'+
       '<div class="field"><span>Local Whisper model (.bin)</span><div class="ai-path-line"><input readonly value="'+esc(srAiStatus.whisperModel||'')+'" placeholder="Optional: ggml-base.en.bin"/><button class="secondary" onclick="srSetWhisperPath(\'model\')">Browse</button></div></div></div>'+
       '<p class="review-copy">Speech-to-text is a separate offline component. '+(srAiStatus.whisper?.ready?'Local transcription is configured.':esc(srAiStatus.whisper?.reason||'Whisper is not configured.'))+
