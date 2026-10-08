@@ -18,17 +18,18 @@
   const ids=NAV.map(n=>n.id);
   const navById=Object.fromEntries(NAV.map(n=>[n.id,n]));
   const PRESETS={
-    creator:{hidden:['calendar','insights'],sidebarMode:'auto',density:'comfortable',contentWidth:'focused',storyEmphasis:'balanced'},
-    live:{hidden:['stories','calendar','insights','content'],sidebarMode:'auto',density:'compact',contentWidth:'wide',storyEmphasis:'balanced'},
-    editing:{hidden:['streams','live','calendar','insights'],sidebarMode:'auto',density:'comfortable',contentWidth:'wide',storyEmphasis:'story'},
-    minimal:{hidden:['streams','live','clips','content','calendar','insights'],sidebarMode:'icons',density:'compact',contentWidth:'focused',storyEmphasis:'story'},
-    all:{hidden:[],sidebarMode:'auto',density:'comfortable',contentWidth:'wide',storyEmphasis:'balanced'}
+    creator:{hidden:['calendar','insights'],sidebarMode:'auto',density:'comfortable',contentWidth:'focused',storyEmphasis:'balanced',liveFocus:'balanced'},
+    live:{hidden:['stories','calendar','insights','content'],sidebarMode:'auto',density:'compact',contentWidth:'wide',storyEmphasis:'balanced',liveFocus:'preview'},
+    editing:{hidden:['streams','live','calendar','insights'],sidebarMode:'auto',density:'comfortable',contentWidth:'wide',storyEmphasis:'story',liveFocus:'balanced'},
+    minimal:{hidden:['streams','live','clips','content','calendar','insights'],sidebarMode:'icons',density:'compact',contentWidth:'focused',storyEmphasis:'story',liveFocus:'balanced'},
+    all:{hidden:[],sidebarMode:'auto',density:'comfortable',contentWidth:'wide',storyEmphasis:'balanced',liveFocus:'balanced'}
   };
   const OPTIONS={
     sidebarMode:['auto','expanded','icons'],
     density:['comfortable','compact'],
     contentWidth:['focused','wide'],
-    storyEmphasis:['balanced','story','footage','assistant']
+    storyEmphasis:['balanced','story','footage','assistant'],
+    liveFocus:['balanced','preview','chat']
   };
   const EXTRA_FEATURES=[
     {name:'Post-stream review',rank:'Supporting',reason:'Capture lessons and send trustworthy session evidence into Story Room.',where:'Streams → completed session'},
@@ -42,7 +43,7 @@
   ];
   const layoutDefault=()=>({
     preset:'creator',navOrder:[...ids],hiddenTabs:[...PRESETS.creator.hidden],
-    sidebarMode:'auto',density:'comfortable',contentWidth:'focused',storyEmphasis:'balanced'
+    sidebarMode:'auto',density:'comfortable',contentWidth:'focused',storyEmphasis:'balanced',liveFocus:'balanced'
   });
   function normalizeLayout(raw) {
     const source=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
@@ -51,7 +52,7 @@
     const unique=[...new Set(order)];
     const hidden=Array.isArray(source.hiddenTabs)?source.hiddenTabs.filter(id=>ids.includes(id)&&!navById[id].always):defaults.hiddenTabs;
     const value={
-      preset:typeof source.preset==='string'&&PRESETS[source.preset]?source.preset:'custom',
+      preset:typeof source.preset==='string'&&PRESETS[source.preset]?source.preset:(source.preset?'custom':'creator'),
       navOrder:[...unique,...ids.filter(id=>!unique.includes(id))],
       hiddenTabs:[...new Set(hidden)]
     };
@@ -90,6 +91,7 @@
     root.dataset.density=c.density;
     root.dataset.contentWidth=c.contentWidth;
     root.dataset.storyEmphasis=c.storyEmphasis;
+    root.dataset.liveFocus=c.liveFocus;
     // Keep our legacy appearance scale untouched. The responsive CSS uses --ui-scale.
     renderNavigation();
   }
@@ -188,7 +190,7 @@
     const item={id:uid('content'),title:'Untitled video',stage:'Planned',type:'Video',platform:['YouTube'],priority:'Normal',createdAt:new Date().toISOString(),assetIds:[],metrics:{views:0,likes:0,comments:0},workshop:{premise:'',viewerPromise:'',targetLength:'12–18 minutes',style:'Story-driven',voNotes:'',beats:[],aiDecisions:{}}};
     state.items.unshift(item);save(false);renderStoriesHub();openVideoWorkshop(item.id);
   }
-  function filterStories(q){storySearch=String(q||'').trim().toLowerCase();renderStoriesHub();const input=document.querySelector('#stories input[aria-label="Filter story projects"]');input?.focus();if(input){input.setSelectionRange(input.value.length,input.value.length)}}
+  function filterStories(q,keepFocus=false){storySearch=String(q||'').trim().toLowerCase();renderStoriesHub();if(!keepFocus){const input=document.querySelector('#stories input[aria-label="Filter story projects"]');input?.focus();if(input){input.setSelectionRange(input.value.length,input.value.length)}}}
 
   const featureRanks={
     'today':'Core','journeys':'Core','stories':'Core','library':'Core','streams':'Core','live':'Core',
@@ -231,7 +233,8 @@
       '<div class="workspace-layout-section"><strong>Sidebar behaviour</strong>'+buttons('sidebarMode',OPTIONS.sidebarMode,c,{auto:'Auto compact',expanded:'Expanded',icons:'Icons'})+'<p class="workspace-layout-help">Expanded and Auto switch to icon navigation in narrow windows, so the content never gets crushed.</p></div>'+
       '<div class="workspace-layout-section"><strong>Information density</strong>'+buttons('density',OPTIONS.density,c,{comfortable:'Comfortable',compact:'Compact'})+'</div>'+
       '<div class="workspace-layout-section"><strong>Page width</strong>'+buttons('contentWidth',OPTIONS.contentWidth,c,{focused:'Focused reading',wide:'Fill available width'})+'</div>'+
-      '<div class="workspace-layout-section"><strong>Story Room emphasis</strong>'+buttons('storyEmphasis',OPTIONS.storyEmphasis,c,{balanced:'Balanced',story:'Story first',footage:'Footage first',assistant:'Assistant first'})+'</div>'+
+      '<div class="workspace-layout-section"><strong>Story Room emphasis</strong>'+buttons('storyEmphasis',OPTIONS.storyEmphasis,c,{balanced:'Balanced',story:'Story first',footage:'Footage first',assistant:'Assistant first'})+'</div>'+ 
+      '<div class="workspace-layout-section"><strong>Control Room emphasis</strong>'+buttons('liveFocus',OPTIONS.liveFocus,c,{balanced:'Balanced',preview:'Larger preview',chat:'Larger chat'})+'</div>'+
       '<div class="workspace-layout-section"><strong>Navigation order & visibility</strong><p class="workspace-layout-help">Show/hide each tab and move it within its group. Home and Settings stay available. Hidden features keep all of their data.</p><div class="workspace-nav-custom-grid">'+GROUPS.map(g=>groupEditor(g,c)).join('')+'</div></div>'+
       '<div class="workspace-layout-section"><div class="workspace-layout-choices"><button type="button" onclick="MathanLayout.reset()">Restore defaults</button></div><p class="workspace-layout-help">This changes presentation only. It never deletes Journeys, footage, streams, clips, integrations or storyboard content.</p></div>'+
     '</div></article>';
