@@ -238,6 +238,15 @@ test('AI ordering rejects fabricated candidate ids and fills any omissions witho
  const assembly=Core.createAssembly(entries,plan.order,plan.annotations);
  assert.equal(assembly.assembledCount,26);
 });
+test('AI assembly never replaces a cut if the model gives no valid placements',async()=>{
+ const ai=createEditorIntelligence({
+   modelJson:async()=>({placements:[{id:'fabricated',stage:'Hook',position:0}]}),
+   sendAiEvent:()=>{}
+ });
+ await assert.rejects(()=>ai.planAssembly({candidates:[
+  {id:'real',assetId:'f1',start:10,end:20,title:'Real footage'}
+ ]}),/no usable story placements/);
+});
 test('timeline assembly preserves previous editing work and offers a restore path',()=>{
  const studio=fs.readFileSync(path.join(root,'edit-studio.js'),'utf8');
  const core=fs.readFileSync(path.join(root,'edit-core.js'),'utf8');
