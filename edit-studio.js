@@ -491,7 +491,8 @@ async function askDirector(){
  if(!window.ctrlhq?.ai?.editorDirector)return toast('The Director feature needs the updated desktop application');
  await withBusy('Director recommendations',async()=>{
    const response=await window.ctrlhq.ai.editorDirector({
-     message:(selectedClip?'Focused clip: '+selectedClip+'. ':'')+input,direction:ed.creativeDirection,brief:JSON.stringify(ed.brief||project()?.workshop?.premise||''),
+     message:(selectedClip?'Focused clip: '+selectedClip+'. ':'')+input,direction:ed.creativeDirection,
+     history:(ed.directorChat||[]).slice(-8),brief:JSON.stringify(ed.brief||project()?.workshop?.premise||''),
      references:refs().map(r=>({title:r.title,notes:r.notes,style:r.style?.editingRules||[]})),
      clips:ed.clips.map(c=>({id:c.id,label:c.label,track:c.track,role:c.narrativeRole,
        timelineStart:c.timelineStart,duration:Core.duration(c),verified:c.verified,notes:c.editNotes||''}))
@@ -843,7 +844,7 @@ async function findMatches(){
  await withBusy('Footage matching',async()=>{
   const rows=await buildIndex();
   if(!rows.length){toast('No indexed candidates. Use Skim on a recording, then search again.');return}
-  const result=await window.ctrlhq.ai.editorMatch({query:ed.query,brief:JSON.stringify(ed.brief||project().workshop.premise),candidates:rows});
+  const result=await window.ctrlhq.ai.editorMatch({query:ed.query,brief:JSON.stringify({brief:ed.brief||project().workshop.premise,direction:ed.creativeDirection}),candidates:rows});
   const byId=new Map(rows.map(r=>[r.id,r]));
   ed.candidates=(result.matches||[]).map(m=>({...byId.get(m.id),...m,
    storyRole:m.role==='B-roll'?'Progress':m.role,role:m.role,assetId:byId.get(m.id)?.assetId})).filter(c=>c.assetId);
