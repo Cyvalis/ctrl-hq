@@ -224,7 +224,7 @@
       if(!srAiStatus.ready){show('settings');renderSettings();toast('Connect Ollama or deliberately configure OpenAI first.');return}
       srProgress[a.id]={progress:1,message:'Starting footage skim…'};renderLibrary();
       var result=await window.ctrlhq.ai.analyze({assetId:a.id,filePath:a.path,context:srContextForAsset(a)});
-      a.analysis=result;a.durationSeconds=Number(result.durationSeconds)||a.durationSeconds||0;
+      const earlier=a.analysis||{};a.analysis={...result,editorScan:earlier.editorScan||null};a.durationSeconds=Number(result.durationSeconds)||a.durationSeconds||0;
       (a.analysis.suggestions||[]).forEach(function(s){s.status=s.status||'New'});
       (a.analysis.voNeeds||[]).forEach(function(s,index){s.id=s.id||('vo-'+a.id+'-'+index);s.status=s.status||'New'});
       delete srProgress[a.id];save(false);renderLibrary();toast('AI skim complete · '+((a.analysis.suggestions||[]).length+(a.analysis.voNeeds||[]).length)+' candidates');if(result.warnings?.length)notify('info','Audio not transcribed',result.warnings.join(' '));
