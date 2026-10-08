@@ -180,3 +180,76 @@ test('Edit Studio keeps persistent scan progress and opens the correct results p
  assert.match(electron,/Visual skim failed: /);
  assert.match(electron,/No compatible Ollama vision model found/);
 });
+
+test('AI auto-assembly trims one second off each side for ordinary review windows',()=>{
+ const c=[{id:'x',assetId:'a1',start:40,end:52,title:'A reveal',role:'A-roll'}];
+ const result=Core.createAssembly(c,['x'],{x:{stage:'Payoff',reason:'Big discovery'}});
+ assert.equal(result.assembledCount,1);
+ assert.equal(result.clips[0].sourceInSeconds,41);
+ assert.equal(result.clips[0].sourceOutSeconds,51);
+ assert.equal(result.clips[0].timelineStart,0);
+ assert.equal(result.totalDuration,10);
+ assert.equal(result.clips[0].narrativeRole,'Payoff');
+ assert.equal(result.clips[0].linkedBeatId,result.beats[0].id);
+ assert.equal(result.beats[0].verified,false);
+});
+test('very short found moments keep useful material and all clips remain on the timeline',()=>{
+ const candidates=[
+  {id:'hook',assetId:'a1',start:1,end:3,title:'Hook'},
+  {id:'b',assetId:'a1',start:7,end:7.8,title:'Very short moment',role:'B-roll'},
+  {id:'c',assetId:'a2',start:100,end:116,title:'Escalation'},
+  {id:'repeat',assetId:'a1',start:7,end:7.8,title:'Duplicate index range'}
+ ];
+ const result=Core.createAssembly(candidates,['c','b','hook'],{
+   c:{stage:'Escalation'},b:{stage:'Setup'},hook:{stage:'Hook'}
+ });
+ assert.equal(result.assembledCount,3); // Exact duplicate source ranges deduplicated.
+ assert.deepEqual(result.clips.map(c=>c.sourceSuggestionId),['c','b','hook']);
+ assert.equal(result.clips[1].track,'V2');
+ assert.ok(result.clips[1].sourceOutSeconds-result.clips[1].sourceInSeconds>=.49);
+ assert.ok(result.clips[1].timelineStart>=result.clips[0].timelineStart+Core.duration(result.clips[0]));
+ assert.ok(result.clips[2].timelineStart>=result.clips[1].timelineStart+Core.duration(result.clips[1]));
+ assert.equal(result.beats.length,3);
+});
+test('AI ordering rejects fabricated candidate ids and fills any omissions without losing footage',async()=>{
+ const calls=[],events=[];
+ const ai=createEditorIntelligence({
+  modelJson:async prompt=>{
+    calls.push(prompt);
+    const data=JSON.parse(prompt.split('. CLIPS ')[1].split('\\nReply with')[0]);
+    return{placements:[
+      {id:'invented',stage:'Hook',position:0,reason:'fabricated'},
+      {id:data[1]?.id||data[0].id,stage:'Payoff',position:70,reason:'real clip'}
+    ]};
+  },
+  sendAiEvent:event=>events.push(event)
+ });
+ const entries=Array.from({length:26},(_,i)=>({
+   id:'source-'+i,assetId:'asset1',asset:'rec.mp4',start:i*12,end:i*12+10,title:'Moment '+i,role:'A-roll'
+ }));
+ const plan=await ai.planAssembly({brief:'First Tarkov video learning the ropes',candidates:entries});
+ assert.equal(plan.order.length,26);
+ assert.equal(new Set(plan.order).size,26);
+ assert.ok(plan.order.every(id=>entries.some(x=>x.id===id)));
+ assert.equal(plan.annotations['source-1'].stage,'Payoff');
+ assert.equal(calls.length,2); // All batches processed, not just the first 24.
+ assert.equal(events.at(-1).phase,'done');
+ const assembly=Core.createAssembly(entries,plan.order,plan.annotations);
+ assert.equal(assembly.assembledCount,26);
+});
+test('timeline assembly preserves previous editing work and offers a restore path',()=>{
+ const studio=fs.readFileSync(path.join(root,'edit-studio.js'),'utf8');
+ const core=fs.readFileSync(path.join(root,'edit-core.js'),'utf8');
+ const preload=fs.readFileSync(path.join(root,'preload.cjs'),'utf8');
+ const electron=fs.readFileSync(path.join(root,'electron.cjs'),'utf8');
+ assert.match(studio,/Assemble all found clips/);
+ assert.match(studio,/function collectAssemblyCandidates\(/);
+ assert.match(studio,/async function autoAssembleAll\(/);
+ assert.match(studio,/function restorePreviousAssembly\(/);
+ assert.match(studio,/ed\.assemblyBackups=\[/);
+ assert.match(studio,/snapshot\(\)/);
+ assert.match(core,/assemblyBackups:Array\.isArray/);
+ assert.match(core,/function trimReviewWindow\(/);
+ assert.match(preload,/editorAssemble/);
+ assert.match(electron,/ai:editor:assemble/);
+});
