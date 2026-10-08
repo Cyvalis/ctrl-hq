@@ -90,12 +90,20 @@ function changeClip(id,key,value){
  else if(key==='sourceOutSeconds')c.sourceOutSeconds=Math.max(c.sourceInSeconds+.25,num(value));
  syncAll();renderTimeline();renderInspector();renderPace();
 }
-function removeClip(){if(!selectedClip)return;snapshot();Core.deleteClip(editor(),selectedClip);selectedClip='';syncAll();renderTimeline();renderInspector();renderPace()}
+function removeClip(){if(!selectedClip)return;const i=project(),clip=editor()?.clips.find(x=>x.id===selectedClip);if(!clip)return;snapshot();Core.deleteClip(editor(),selectedClip);if(clip.linkedBeatId)i.workshop.beats=i.workshop.beats.filter(b=>b.id!==clip.linkedBeatId);selectedClip='';syncAll();renderTimeline();renderInspector();renderPace()}
 function splitClip(){
  const c=editor()?.clips.find(x=>x.id===selectedClip);if(!c)return;
  snapshot();const result=Core.split(editor(),c.id,playhead);
  if(!result){history.undo.pop();return toast('Put playhead inside the selected clip to split')}
  result.sourceSuggestionId=c.sourceSuggestionId;
+ if(c.linkedBeatId){
+  const source=project().workshop.beats.find(b=>b.id===c.linkedBeatId);
+  if(source){
+    const beat={...source,id:uid('beat'),sourceInSeconds:result.sourceInSeconds,
+      sourceOutSeconds:result.sourceOutSeconds,duration:sec(Core.duration(result))};
+    project().workshop.beats.push(beat);result.linkedBeatId=beat.id;
+  }
+ }
  syncAll();renderTimeline();toast('Clip split at playhead');
 }
 function editOpen(id){
