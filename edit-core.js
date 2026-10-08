@@ -24,11 +24,69 @@
       sourceInSeconds:start,sourceOutSeconds:end,mediaRole:raw.mediaRole|| (track==='V2'?'B-roll':track==='A1'?'Voiceover':'A-roll'),
       narrativeRole:raw.narrativeRole||raw.type||'Progress',label:String(raw.label||'Untitled clip'),verified:!!raw.verified};
   }
+  // Candidate timestamps are evidence windows, not exact cuts. Remove up to one
+  // second from each boundary while retaining very short source windows.
+  function trimReviewWindow(start,end){
+    const a=positive(start),b=finite(end),length=b-a;
+    if(!Number.isFinite(b)||length<=0)return null;
+    const trim=Math.min(1,Math.max(0,(length-.5)/2));
+    return{start:a+trim,end:b-trim,trimmedEach:trim};
+  }
+  function cleanAssemblyCandidates(raw=[]){
+    const seen=new Set(),result=[];
+    for(const entry of Array.isArray(raw)?raw:[]){
+      if(!entry||typeof entry.assetId!=='string'||!entry.assetId)continue;
+      const window=trimReviewWindow(entry.start,entry.end);
+      if(!window)continue;
+      const key=entry.assetId+'|'+Number(entry.start).toFixed(2)+'|'+Number(entry.end).toFixed(2);
+      if(seen.has(key))continue;
+      seen.add(key);
+      result.push({...entry,id:String(entry.id||'found-'+uid()),
+        start:positive(entry.start),end:finite(entry.end),
+        title:String(entry.title||'Found moment').slice(0,200),
+        role:String(entry.role||entry.kind||'A-roll')});
+    }
+    return result;
+  }
+  function createAssembly(candidates,orderedIds,annotations={}){
+    const normalized=cleanAssemblyCandidates(candidates),byId=new Map(normalized.map(c=>[c.id,c]));
+    const used=new Set(),ordered=[];
+    for(const id of Array.isArray(orderedIds)?orderedIds:[]){
+      if(typeof id==='string'&&byId.has(id)&&!used.has(id)){used.add(id);ordered.push(byId.get(id))}
+    }
+    // Guarantee every discovered clip enters the draft even if a local model
+    // accidentally skips a candidate in its returned JSON.
+    for(const c of normalized)if(!used.has(c.id)){used.add(c.id);ordered.push(c)}
+    const clips=[],beats=[];let offset=0;
+    for(const source of ordered){
+      const range=trimReviewWindow(source.start,source.end);
+      if(!range)continue;
+      const advice=annotations[source.id]||{};
+      const mediaRole=/(?:^|\b)(?:b-roll|cutaway|overlay)(?:\b|$)/i.test(source.role)?
+        'B-roll':/(?:voiceover|^vo$)/i.test(source.role)?'Voiceover':'A-roll';
+      const track=mediaRole==='B-roll'?'V2':mediaRole==='Voiceover'?'A1':'V1';
+      const role=String(advice.stage||source.storyRole||'Progress').slice(0,50);
+      const label=source.title;
+      const beatId='beat-'+uid();
+      const note=[source.why||source.reason||'',advice.reason||''].filter(Boolean).join(' · ').slice(0,600);
+      const clip=cleanClip({id:'clip-'+uid(),track,timelineStart:offset,
+        sourceAssetId:source.assetId,sourceInSeconds:range.start,sourceOutSeconds:range.end,
+        label,linkedBeatId:beatId,mediaRole,narrativeRole:role,editNotes:note,
+        sourceSuggestionId:source.id,verified:false,aiGenerated:true,assemblyGenerated:true});
+      const beat={id:beatId,type:role,narrativeRole:role,mediaRole,label,
+        sourceAssetId:source.assetId,sourceInSeconds:range.start,sourceOutSeconds:range.end,
+        editNotes:note,verified:false,aiGenerated:true,sourceSuggestionId:source.id};
+      clips.push(clip);beats.push(beat);offset+=duration(clip);
+    }
+    return{clips,beats,totalDuration:offset,assembledCount:clips.length};
+  }
   function initialize(edit={},beats=[]){
     const timeline={version:1,fps:[24,25,30,60].includes(Number(edit.fps))?Number(edit.fps):30,
       zoom:Math.max(2,Math.min(50,finite(edit.zoom)||10)),snap:edit.snap!==false,
       tracks:trackDefs.map(t=>({...t})),clips:(Array.isArray(edit.clips)?edit.clips:[]).map(cleanClip),
       references:Array.isArray(edit.references)?edit.references:[],
+      assemblyBackups:Array.isArray(edit.assemblyBackups)?edit.assemblyBackups.slice(-3):[],
+      assemblyInfo:edit.assemblyInfo||null,
       brief:edit.brief||null,critique:edit.critique||null,candidates:Array.isArray(edit.candidates)?edit.candidates:[],
       decisions:edit.decisions||{},query:edit.query||''};
     const existing=new Set(timeline.clips.map(c=>c.linkedBeatId).filter(Boolean));
@@ -112,5 +170,5 @@
         c.mediaRole,c.narrativeRole,c.label,c.verified?'yes':'no',c.editNotes||c.script||''].map(quote).join(','));
     }return lines.join('\r\n');
   }
-  return{trackDefs,initialize,cleanClip,move,trim,split,deleteClip,insert,duration,length,snapped,topAt,timecode,csv,clone};
+  return{trackDefs,initialize,cleanClip,cleanAssemblyCandidates,trimReviewWindow,createAssembly,move,trim,split,deleteClip,insert,duration,length,snapped,topAt,timecode,csv,clone};
 });
