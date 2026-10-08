@@ -72,10 +72,10 @@ test('all editor features use the same provider-gated modelJson path',()=>{
 });
 test('Ollama mode is obvious and cloud requires explicit provider opt-in',()=>{
  assert.match(story,/Local \/ no API charges/);
- assert.match(story,/OpenAI \/ Optional paid API/);
+ assert.match(story,/OpenAI .* Optional paid API/);
  assert.match(story,/No cloud transcription is used in Ollama mode/);
  assert.match(story,/whisper-cli\.exe/);
- assert.match(story,/model in Settings for offline speech search/);
+ assert.match(story,/Without it, visual skimming still works/);
  assert.match(story,/srAiStatus\.ready/);
  assert.match(story,/cloud-routed Ollama models/i);
 });
