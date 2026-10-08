@@ -172,7 +172,8 @@ test('Edit Studio keeps persistent scan progress and opens the correct results p
  assert.match(studio,/scanState\.progress/);
  assert.match(studio,/updateScanBanner\(\)/);
  assert.match(studio,/unsubscribeAiEvents/);
- assert.match(studio,/operation!=='editor-scan'/);
+ assert.match(studio,/scanState\.operation\|\|'editor-scan'/);
+ assert.match(studio,/auto-assembly/);
  assert.match(studio,/\$\('edAiPane'\)\?\.classList\.add\('open'\)/);
  assert.match(studio,/panel='find';renderAiPane\(\)/);
  assert.match(studio,/scanFailure\(/);
@@ -216,7 +217,7 @@ test('AI ordering rejects fabricated candidate ids and fills any omissions witho
  const ai=createEditorIntelligence({
   modelJson:async prompt=>{
     calls.push(prompt);
-    const data=JSON.parse(prompt.split('. CLIPS ')[1].split('\\nReply with')[0]);
+    const data=JSON.parse(prompt.split('. CLIPS ')[1].split('\nReply with')[0]);
     return{placements:[
       {id:'invented',stage:'Hook',position:0,reason:'fabricated'},
       {id:data[1]?.id||data[0].id,stage:'Payoff',position:70,reason:'real clip'}
