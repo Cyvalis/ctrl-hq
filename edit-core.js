@@ -29,7 +29,7 @@
       zoom:Math.max(2,Math.min(50,finite(edit.zoom)||10)),snap:edit.snap!==false,
       tracks:trackDefs.map(t=>({...t})),clips:(Array.isArray(edit.clips)?edit.clips:[]).map(cleanClip),
       references:Array.isArray(edit.references)?edit.references:[],
-      brief:edit.brief||null,candidates:Array.isArray(edit.candidates)?edit.candidates:[],
+      brief:edit.brief||null,critique:edit.critique||null,candidates:Array.isArray(edit.candidates)?edit.candidates:[],
       decisions:edit.decisions||{},query:edit.query||''};
     const existing=new Set(timeline.clips.map(c=>c.linkedBeatId).filter(Boolean));
     const edge={V1:0,V2:0,A1:0,N1:0};
