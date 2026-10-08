@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     probe: (filePath) => ipcRenderer.invoke('ai:probe', filePath),
     analyze: (payload) => ipcRenderer.invoke('ai:analyze', payload),
     transcript: (assetId) => ipcRenderer.invoke('ai:transcript', assetId),
+    editorReference: (payload) => ipcRenderer.invoke('ai:editor:reference', payload),
+    editorScan: (payload) => ipcRenderer.invoke('ai:editor:scan', payload),
+    editorBrief: (payload) => ipcRenderer.invoke('ai:editor:brief', payload),
+    editorMatch: (payload) => ipcRenderer.invoke('ai:editor:match', payload),
+    editorCritique: (payload) => ipcRenderer.invoke('ai:editor:critique', payload),
     onEvent: (callback) => {
       const handler = (_event, payload) => callback(payload);
       ipcRenderer.on('ai:event', handler);
@@ -39,6 +44,7 @@ contextBridge.exposeInMainWorld('ctrlhq', {
     listSources: () => ipcRenderer.invoke('preview:listSources'),
     selectSource: (sourceId) => ipcRenderer.invoke('preview:selectSource', sourceId)
   },
+  editing: { export: (payload) => ipcRenderer.invoke('edit:export', payload) },
   media: {
     pickFiles: () => ipcRenderer.invoke('media:pick'),
     relink: (filePath) => ipcRenderer.invoke('media:relink', filePath),

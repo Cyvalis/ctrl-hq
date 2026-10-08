@@ -1,0 +1,114 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const Core=require('../edit-core.js');
+const {createEditorIntelligence}=require('../editor-intelligence.cjs');
+const root=path.resolve(__dirname,'..');
+const studio=fs.readFileSync(path.join(root,'edit-studio.js'),'utf8');
+const styles=fs.readFileSync(path.join(root,'edit-studio.css'),'utf8');
+const main=fs.readFileSync(path.join(root,'CTRL-HQ-Preview.html'),'utf8');
+const electron=fs.readFileSync(path.join(root,'electron.cjs'),'utf8');
+const preload=fs.readFileSync(path.join(root,'preload.cjs'),'utf8');
+
+test('edit model migrates verified Story Room beats without duplicating them on reopen',()=>{
+ const beats=[{id:'beat1',label:'I die at Dorms',type:'Failure',mediaRole:'A-roll',
+   sourceAssetId:'a1',sourceInSeconds:60,sourceOutSeconds:72,verified:true},
+ {id:'beat2',label:'B roll walk',type:'B-roll',mediaRole:'B-roll',
+   sourceAssetId:'a2',sourceInSeconds:10,sourceOutSeconds:15,verified:false}];
+ let e=Core.initialize({},beats);
+ assert.equal(e.clips.length,2);
+ assert.equal(e.clips[0].track,'V1');assert.equal(e.clips[1].track,'V2');
+ assert.equal(e.clips[0].verified,true);
+ e=Core.initialize(e,beats);
+ assert.equal(e.clips.length,2);
+ assert.equal(e.clips[0].linkedBeatId,'beat1');
+ assert.equal(e.clips[1].linkedBeatId,'beat2');
+});
+test('editing move trim split snap and remove is non destructive to originals',()=>{
+ const e=Core.initialize({fps:30,zoom:10,snap:true},[]);
+ const c=Core.insert(e,{id:'c1',label:'source',sourceInSeconds:10,sourceOutSeconds:20,track:'V1',timelineStart:0});
+ assert.equal(Core.duration(c),10);
+ assert.equal(Core.move(e,'c1','V2',6),true);
+ assert.equal(c.timelineStart,6);
+ assert.equal(Core.snapped(e,5.6,'c1'),5.5);
+ assert.equal(Core.trim(e,'c1','left',8),true);
+ assert.equal(c.sourceInSeconds,12);assert.equal(c.timelineStart,8);
+ assert.equal(Core.trim(e,'c1','right',14),true);assert.equal(c.sourceOutSeconds,18);
+ const split=Core.split(e,'c1',11);
+ assert.ok(split);
+ assert.equal(c.sourceOutSeconds,15);assert.equal(split.sourceInSeconds,15);
+ assert.equal(Core.length(e),14);
+ assert.equal(Core.deleteClip(e,split.id),true);assert.equal(e.clips.length,1);
+});
+test('timecode is frame based and CSV keeps accurate source and timeline ranges',()=>{
+ assert.equal(Core.timecode(60.5,30),'00:01:00:15');
+ const e=Core.initialize({clips:[{id:'clip1',track:'V1',timelineStart:20,
+   sourceAssetId:'a1',sourceInSeconds:8,sourceOutSeconds:20,label:'I said "oops"'}]},[]);
+ const csv=Core.csv(e,[{id:'a1',name:'file.mp4',path:'C:\\Recordings\\raid.mp4'}]);
+ assert.match(csv,/20\.00/);assert.match(csv,/32\.00/);
+ assert.match(csv,/raid\.mp4/);assert.match(csv,/"I said ""oops"""/);
+});
+test('AI candidate ranking rejects invented ids/timestamps',async()=>{
+ const ai=createEditorIntelligence({
+  requireOpenAIKey:()=> 'example',
+  openAIJson:async()=>({output:'mock'}),
+  responseOutputText:()=>JSON.stringify({matches:[
+   {id:'invented',score:100,role:'Payoff',why:'not in source'},
+   {id:'trusted',score:83,role:'Setup',why:'good source',placement:'opening',pacing:'short'}
+  ]}),
+  parseModelJson:(value)=>JSON.parse(value),
+  runProcess:async()=>({stderr:''}),ffmpegBinary:()=>'',probeMediaFile:async()=>({}),
+  analysisFolder:()=>'',sendAiEvent:()=>{}
+ });
+ const result=await ai.rankCandidates({query:'interesting raid',candidates:[
+  {id:'trusted',asset:'a1',title:'short quote',text:'evidence',start:12,end:18}
+ ]});
+ assert.equal(result.matches.length,1);assert.equal(result.matches[0].id,'trusted');
+ assert.equal(result.matches[0].score,83);
+ assert.ok(!JSON.stringify(result).includes('invented'));
+});
+test('reference URL cannot be passed to local file analyser as watched video',()=>{
+ assert.match(studio,/Link\/notes only/);
+ assert.match(studio,/not watched/i);
+ assert.match(studio,/Attach a local reference video/);
+ assert.match(studio,/\['http:','https:'\]/);
+});
+test('AI footage scanning is deliberate and states its coverage limits',()=>{
+ const ai=fs.readFileSync(path.join(root,'editor-intelligence.cjs'),'utf8');
+ assert.match(ai,/input\.detail==='detailed'\?48:16/);
+ assert.match(ai,/not exhaustive video viewing/i);
+ assert.match(ai,/not detected boundaries/i);
+ assert.match(ai,/frameIndex/);
+ assert.match(ai,/rankCandidates/);
+ assert.match(ai,/Return JSON/);
+});
+test('editor UI supports non-destructive timeline and explicit AI handoff',()=>{
+ assert.match(main,/id="editStudioModal"/);
+ for(const f of ['edit-studio.css','edit-studio.js','edit-core.js'])assert.ok(main.includes(f));
+ assert.match(styles,/\.ed-track-lane/);
+ assert.match(styles,/\.ed-clip-handle/);
+ assert.match(studio,/function renderTimeline/);
+ assert.match(studio,/function resize/);
+ assert.match(studio,/function splitClip/);
+ assert.match(studio,/function generateBrief/);
+ assert.match(studio,/function findMatches/);
+ assert.match(studio,/function analyseRef/);
+ assert.match(studio,/function exportCSV/);
+ assert.match(studio,/function exportJSON/);
+ assert.match(studio,/openEditStudio=editOpen/);
+ assert.match(studio,/AI never changes the timeline without click/);
+});
+test('editor bridge uses secure existing API key and does not mutate userData path',()=>{
+ assert.match(preload,/ai:editor:brief/);
+ assert.match(preload,/ai:editor:reference/);
+ assert.match(preload,/ai:editor:scan/);
+ assert.match(preload,/ai:editor:match/);
+ assert.match(preload,/edit:export/);
+ assert.match(electron,/createEditorIntelligence/);
+ assert.match(electron,/editorAI\.creativeBrief/);
+ assert.match(electron,/editorAI\.deepScan/);
+ assert.match(electron,/editorAI\.rankCandidates/);
+ assert.match(electron,/app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'ctrl-hq'\)\)/);
+ assert.doesNotMatch(studio,/openaiApiKey\s*:/);
+});

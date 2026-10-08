@@ -1,0 +1,199 @@
+'use strict';
+/* Media-intelligence layer for the MATHAN HQ editing workspace.
+   Only explicitly selected local files are sampled. AI never edits the timeline. */
+const fs=require('node:fs');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+
+function createEditorIntelligence(deps){
+  const {openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent}=deps;
+  const model='gpt-4.1-mini';
+  const clean=(value,limit=300)=>String(value||'').slice(0,limit);
+  const bounded=(value,min,max)=>Math.max(min,Math.min(max,Number(value)||0));
+  function validateSource(filePath){
+    const p=String(filePath||'');
+    if(!p||!fs.existsSync(p)||!fs.statSync(p).isFile())throw new Error('Choose an accessible local video file.');
+    return p;
+  }
+  async function jsonIdea(text,frames=[]){
+    requireOpenAIKey();
+    const content=[{type:'input_text',text:clean(text,30000)+'\nReply with one JSON object only, no code fences.'}];
+    for(const f of frames)content.push({type:'input_image',image_url:'data:image/jpeg;base64,'+(await fs.promises.readFile(f.file)).toString('base64'),detail:'low'});
+    const data=await openAIJson('https://api.openai.com/v1/responses',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model,input:[{role:'user',content}],max_output_tokens:3500,text:{format:{type:'json_object'}}})
+    });
+    const result=parseModelJson(responseOutputText(data),null);
+    if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('AI returned an invalid planning response; no project data was changed.');
+    return result;
+  }
+  async function framesAt(filePath,assetId,seconds,prefix){
+    validateSource(filePath);
+    const dir=path.join(analysisFolder(assetId),'editor-frames');
+    fs.mkdirSync(dir,{recursive:true});
+    const result=[];
+    for(let i=0;i<seconds.length;i++){
+      const timestamp=Math.max(0,Number(seconds[i])||0);
+      const file=path.join(dir,prefix+'-'+String(i).padStart(3,'0')+'.jpg');
+      await runProcess(ffmpegBinary(),['-y','-hide_banner','-loglevel','error','-ss',String(timestamp),'-i',filePath,'-frames:v','1','-vf','scale=512:-2','-q:v','6',file],{timeoutMs:120000});
+      if(fs.existsSync(file))result.push({file,second:timestamp,index:i});
+    }
+    return result;
+  }
+  function evenlySpaced(duration,n,start=0,end=duration){
+    const length=Math.max(0,end-start);
+    return Array.from({length:n},(_,i)=>bounded(start+length*((i+.5)/n),0,Math.max(0,duration-.1)));
+  }
+  async function detectCutRhythm(filePath,durationSeconds){
+    const sampledSeconds=Math.min(Math.max(0,durationSeconds),180);
+    if(sampledSeconds<15)return{sampleSeconds:sampledSeconds,estimatedCuts:0,approxSecondsPerCut:null};
+    try{
+      const {stderr}=await runProcess(ffmpegBinary(),[
+        '-hide_banner','-loglevel','info','-ss','0','-t',String(sampledSeconds),'-i',filePath,
+        '-an','-vf',"scale=320:-2,select='gt(scene,0.39)',showinfo",'-f','null','-'
+      ],{timeoutMs:300000});
+      const stamps=[...stderr.matchAll(/pts_time:([0-9.]+)/g)].map(x=>Number(x[1])).filter(Number.isFinite);
+      return{sampleSeconds:sampledSeconds,estimatedCuts:stamps.length,approxSecondsPerCut:stamps.length?Number((sampledSeconds/stamps.length).toFixed(1)):null};
+    }catch(e){return{sampleSeconds:sampledSeconds,estimatedCuts:null,approxSecondsPerCut:null,warning:clean(e.message,90)}}
+  }
+  async function analyzeReference(input={}){
+    const filePath=validateSource(input.filePath);
+    const assetId=clean(input.assetId,100).replace(/[^a-zA-Z0-9_-]/g,'_')||'reference';
+    const meta=await probeMediaFile(filePath);
+    if(!meta.hasVideo)throw new Error('Style reference must be a video file.');
+    sendAiEvent({assetId,phase:'reference',progress:12,message:'Sampling visual style and estimating cut rhythm…'});
+    const [frames,cutRhythm]=await Promise.all([
+      framesAt(filePath,assetId,evenlySpaced(meta.durationSeconds,10),'reference'),detectCutRhythm(filePath,meta.durationSeconds)
+    ]);
+    if(!frames.length)throw new Error('No readable frames were extracted from the reference.');
+    sendAiEvent({assetId,phase:'reference',progress:65,message:'Extracting stylistic guidance…'});
+    const result=await jsonIdea(
+      'Study only the sampled frames from a STYLE REFERENCE (not a transcript or full video). '+
+      'The reference supplied by the creator is: '+clean(input.title,200)+'. Creator notes: '+clean(input.notes,1500)+
+      '. Cut cadence was estimated from only the first '+cutRhythm.sampleSeconds+' seconds: '+JSON.stringify(cutRhythm)+
+      '. Do not claim to know spoken jokes, plot, exact editing sequence, soundtrack or frame-to-frame action. '+
+      'Describe reusable *abstract* editing choices without copying dialogue or a creator\'s unique assets. '+
+      'Return JSON {"styleLabel":"...","visualLanguage":["..."],"rhythm":"...","humorApproach":"...","openingApproach":"...","brollGuidance":["..."],"editingRules":["..."],"cautions":["..."],"sourceLimitations":"..."}',
+      frames
+    );
+    sendAiEvent({assetId,phase:'reference',progress:100,message:'Style reference analysed.'});
+    return{...result,analyzedAt:new Date().toISOString(),sampledFrames:frames.length,cutRhythm,
+      evidenceLevel:'Sampled frames + limited cut detection. No full-video viewing or automatic audio analysis.',model};
+  }
+  async function deepScan(input={}){
+    const filePath=validateSource(input.filePath);
+    const assetId=clean(input.assetId,100).replace(/[^a-zA-Z0-9_-]/g,'_')||'footage';
+    const meta=await probeMediaFile(filePath);
+    if(!meta.hasVideo)throw new Error('Detailed visual skim requires video footage.');
+    const count=input.detail==='detailed'?48:16;
+    const seconds=evenlySpaced(meta.durationSeconds,count);
+    const frames=await framesAt(filePath,assetId,seconds,'deep');
+    const suggestions=[];
+    const total=Math.ceil(frames.length/8);
+    for(let b=0;b<total;b++){
+      const slice=frames.slice(b*8,(b+1)*8);
+      if(!slice.length)continue;
+      sendAiEvent({assetId,phase:'deep',progress:Math.round((b/Math.max(1,total))*95),message:'Reviewing sampled frames '+(b+1)+'/'+total+'…'});
+      const answer=await jsonIdea(
+        'These are '+slice.length+' sparse still frames from different moments in a recording. They are NOT continuous video. '+
+        'Video project goal: '+clean(input.goal,1500)+'. Story context: '+clean(input.context,2500)+
+        '. Suggest footage that could be worth PREVIEWING for the project (A-roll/B-roll/setups/transitions). '+
+        'Do not claim a kill, extraction, line of dialogue or sequence of motion from a still. '+
+        'Frames are numbered 0-'+(slice.length-1)+' and their timestamp seconds are '+JSON.stringify(slice.map((f,i)=>({frameIndex:i,seconds:f.second})))+'. '+
+        'Return JSON {"suggestions":[{"frameIndex":0,"role":"A-roll|B-roll","title":"...","reason":"...","confidence":"low|medium|high"}]} with at most 6 suggestions from these frames.',
+        slice
+      );
+      for(const s of Array.isArray(answer.suggestions)?answer.suggestions:[]){
+        const ix=Number(s.frameIndex);if(!Number.isInteger(ix)||ix<0||ix>=slice.length)continue;
+        const anchor=slice[ix].second;
+        suggestions.push({
+          id:'deep-'+randomUUID(),source:'Detailed visual skim',kind:s.role==='A-roll'?'A-roll':'B-roll',
+          role:s.role==='A-roll'?'A-roll':'B-roll',title:clean(s.title,140),reason:clean(s.reason,400),
+          start:Math.max(0,Math.floor(anchor-5)),end:Math.min(meta.durationSeconds,Math.ceil(anchor+7)),
+          anchorSeconds:anchor,confidence:clean(s.confidence,12)||'low',verified:false
+        });
+      }
+    }
+    const result={version:1,assetId,detail:input.detail==='detailed'?'detailed':'quick',analyzedAt:new Date().toISOString(),
+      durationSeconds:meta.durationSeconds,framesInspected:frames.length,suggestions:suggestions.slice(0,32),
+      coverageNote:'Sparse time-distributed frames, NOT exhaustive video viewing. Clip ranges are review windows, not detected boundaries.'};
+    const filename=path.join(analysisFolder(assetId),'deep-scan.json');
+    await fs.promises.writeFile(filename,JSON.stringify(result,null,2),'utf8');
+    sendAiEvent({assetId,phase:'done',progress:100,message:'Detailed skim ready for review.'});
+    return result;
+  }
+  async function creativeBrief(input={}){
+    const project=input.project&&typeof input.project==='object'?input.project:{};
+    const references=(Array.isArray(input.references)?input.references:[]).slice(0,6).map(r=>({
+      title:clean(r.title,130),notes:clean(r.notes,700),url:r.url?clean(r.url,350):'',
+      style:r.style?{styleLabel:r.style.styleLabel,visualLanguage:r.style.visualLanguage,rhythm:r.style.rhythm,
+        openingApproach:r.style.openingApproach,brollGuidance:r.style.brollGuidance,editingRules:r.style.editingRules,
+        sourceLimitations:r.style.sourceLimitations}:null,
+      evidence:r.style?'analysed sampled local footage':'manual notes/link only, not watched'
+    }));
+    const brief=await jsonIdea(
+      'Act as an experienced narrative editor, not a generic video idea generator. Design a COHERENT, practical creative direction for a future video. '+
+      'Use references for transferable edit grammar, pacing and mood, never imitate specific jokes, lines, exact shots or unique visual assets. '+
+      'Do not claim any gameplay event occurred unless the supplied evidence confirms it. Distinguish desired payoff from footage we already possess. '+
+      'Prioritise 1 strong concept, a defensible audience promise, escalation and payoff; supply alternate only when meaningfully different. '+
+      'RETURN JSON {"workingTitle":"...","logline":"...","audiencePromise":"...","centralQuestion":"...","opening":"...","tone":"...","targetMinutes":12,'+
+      '"inspirationsUsed":[{"title":"...","influence":"...","limitation":"..."}],'+
+      '"acts":[{"title":"...","purpose":"...","beats":["..."],"targetSeconds":140,"pacing":"...","evidenceNeeded":["..."]}],'+
+      '"pacingRules":["..."],"brollBrief":["..."],"voiceoverPrompts":["..."],"pickupShots":["..."],"risks":["..."],"alternativeAngle":"..."}.'+
+      '\nPROJECT '+JSON.stringify({title:clean(project.title,160),premise:clean(project.premise,1500),promise:clean(project.promise,800),
+        journey:clean(project.journey,1200),currentChapter:clean(project.chapter,500),threads:project.threads,
+        target:clean(project.target,100),existingBeats:(project.beats||[]).slice(0,35),availableFootage:(project.footage||[]).slice(0,80)})+
+      '\nREFERENCES '+JSON.stringify(references)
+    );
+    if(!Array.isArray(brief.acts)||!brief.acts.length)throw new Error('AI response did not include a workable story structure.');
+    return{...brief,createdAt:new Date().toISOString(),model,reviewRequired:true};
+  }
+  async function rankCandidates(input={}){
+    const entries=(Array.isArray(input.candidates)?input.candidates:[]).slice(0,110)
+      .filter(x=>x&&typeof x.id==='string').map(x=>({id:clean(x.id,130),asset:clean(x.asset,120),
+        title:clean(x.title,180),text:clean(x.text,340),role:clean(x.role,40),
+        start:Number.isFinite(Number(x.start))?Number(x.start):null,end:Number.isFinite(Number(x.end))?Number(x.end):null,
+        source:clean(x.source,80)}));
+    if(!entries.length)return{matches:[],reason:'No indexed candidates. Skim footage first.'};
+    const known=new Set(entries.map(x=>x.id));
+    const prompt='You are an AI assistant in a professional video paper-edit workflow. Find ONLY candidate IDs present in the supplied index. '+
+      'The creator is searching for: '+clean(input.query,1500)+'. Video premise/creative direction: '+clean(input.brief,3500)+
+      '. Match and rank footage that can advance a narrative purpose. Consider structure, emotional contrast, B-roll coverage, and VO adjacency. '+
+      'Do not invent clips, timestamps, speech, gameplay or source details. Suggest only what an editor should PREVIEW. '+
+      'Return JSON {"matches":[{"id":"candidate ID","score":80,"role":"Hook|Setup|Failure|Progress|Turning point|Payoff|Conclusion|B-roll","why":"...","placement":"...","pacing":"..."}]}. Maximum 20.'+
+      '\nCANDIDATE INDEX '+JSON.stringify(entries);
+    const result=await jsonIdea(prompt);
+    const matches=(Array.isArray(result.matches)?result.matches:[]).filter(m=>known.has(m.id))
+      .map(m=>({id:m.id,score:bounded(m.score,0,100),role:clean(m.role,60),why:clean(m.why,400),placement:clean(m.placement,200),pacing:clean(m.pacing,280)}))
+      .sort((a,b)=>b.score-a.score).slice(0,20);
+    return{matches,analyzedCandidates:entries.length,reviewRequired:true,model};
+  }
+  async function critiqueTimeline(input={}){
+    const clips=(Array.isArray(input.clips)?input.clips:[]).slice(0,170)
+      .map(c=>({id:clean(c.id,100),track:clean(c.track,10),timelineStart:bounded(c.timelineStart,0,100000),
+        seconds:bounded(c.duration,0,60000),label:clean(c.label,150),
+        narrativeRole:clean(c.role,40),verified:!!c.verified,notes:clean(c.notes,150)}))
+      .filter(c=>c.id&&c.seconds>0);
+    if(!clips.length)return{verdict:'The timeline is empty.',notes:[],gaps:['Add a hook and at least one piece of evidence before requesting feedback.']};
+    const known=new Set(clips.map(c=>c.id));
+    const answer=await jsonIdea('You are reviewing an EDIT DECISION LIST for pacing and narrative structure. This is NOT the rendered film. '+
+      'Use only the listed clips, their ordered positions, duration and creator labels. '+
+      'Do not invent what happens on-screen, what is said, or which soundtrack plays. '+
+      'Aim for a strong hook, clear goal, varied rhythm, escalation and payoff. '+
+      'Be candid and specific; especially call out overly long similar beats, missing explanations and abrupt jumps. '+
+      'Return JSON {"verdict":"...","notes":[{"clipId":"existing id","severity":"high|medium|low","issue":"...","action":"...","pacing":"..."}],'+
+      '"gaps":["..."],"pickupActions":["..."],"strengths":["..."]}. At most 14 notes.'+
+      '\nBRIEF '+clean(input.brief,2500)+'\nACTUAL EDIT CLIPS '+JSON.stringify(clips));
+    return{verdict:clean(answer.verdict,1000),
+      notes:(Array.isArray(answer.notes)?answer.notes:[]).filter(n=>known.has(n.clipId)).slice(0,14).map(n=>({
+        clipId:n.clipId,severity:clean(n.severity,10),issue:clean(n.issue,330),
+        action:clean(n.action,500),pacing:clean(n.pacing,260)
+      })),
+      gaps:(Array.isArray(answer.gaps)?answer.gaps:[]).slice(0,12).map(x=>clean(x,360)),
+      pickupActions:(Array.isArray(answer.pickupActions)?answer.pickupActions:[]).slice(0,10).map(x=>clean(x,360)),
+      strengths:(Array.isArray(answer.strengths)?answer.strengths:[]).slice(0,10).map(x=>clean(x,360)),
+      analyzedClipCount:clips.length,at:new Date().toISOString(),reviewRequired:true,model};
+  }
+  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates,critiqueTimeline};
+}
+module.exports={createEditorIntelligence};

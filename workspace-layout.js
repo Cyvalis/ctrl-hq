@@ -183,12 +183,12 @@
       '<div class="workspace-story-hub-grid">'+(ordered.length?ordered.map(i=>{
         const w=i.workshop||{},beats=w.beats||[],j=(state.journeys||[]).find(j=>j.id===i.journeyId);
         const verified=beats.filter(b=>b.verified).length;
-        return '<article class="workspace-story-hub-item"><div class="eyebrow">'+esc(j?.title||'Standalone video')+'</div><h3>'+esc(i.title)+'</h3><p>'+esc(w.premise||i.hook||'No premise yet. Open the Story Room to describe the video.')+'</p><div class="story-hub-meta"><span>'+esc(i.stage||'Planned')+'</span><span>'+beats.length+' beats</span><span>'+verified+' verified</span><span>'+(i.assetIds||[]).length+' linked files</span></div><div class="story-hub-actions"><button class="primary" onclick="openVideoWorkshop(\''+i.id+'\')">Open Story Room</button><button class="secondary" onclick="openEdit(\''+i.id+'\')">Production details</button></div></article>'
+        return '<article class="workspace-story-hub-item"><div class="eyebrow">'+esc(j?.title||'Standalone video')+'</div><h3>'+esc(i.title)+'</h3><p>'+esc(w.premise||i.hook||'No premise yet. Open the Story Room to describe the video.')+'</p><div class="story-hub-meta"><span>'+esc(i.stage||'Planned')+'</span><span>'+beats.length+' beats</span><span>'+verified+' verified</span><span>'+(i.assetIds||[]).length+' linked files</span></div><div class="story-hub-actions"><button class="primary" onclick="openEditStudio(\''+i.id+'\')">Open Edit Studio</button><button class="secondary" onclick="openVideoWorkshop(\''+i.id+'\')">Story Room</button><button class="secondary" onclick="openEdit(\''+i.id+'\')">Production details</button></div></article>'
       }).join(''):'<article class="workspace-story-hub-item"><h3>No stories yet</h3><p>Create a video project to start writing a premise and matching existing footage to story beats.</p><div class="story-hub-actions"><button class="primary" onclick="MathanLayout.createStory()">Create your first story</button></div></article>')+'</div></div>';
   }
   function createStory(){
     const item={id:uid('content'),title:'Untitled video',stage:'Planned',type:'Video',platform:['YouTube'],priority:'Normal',createdAt:new Date().toISOString(),assetIds:[],metrics:{views:0,likes:0,comments:0},workshop:{premise:'',viewerPromise:'',targetLength:'12–18 minutes',style:'Story-driven',voNotes:'',beats:[],aiDecisions:{}}};
-    state.items.unshift(item);save(false);renderStoriesHub();openVideoWorkshop(item.id);
+    state.items.unshift(item);save(false);renderStoriesHub();openEditStudio(item.id);
   }
   function filterStories(q,keepFocus=false){storySearch=String(q||'').trim().toLowerCase();renderStoriesHub();if(!keepFocus){const input=document.querySelector('#stories input[aria-label="Filter story projects"]');input?.focus();if(input){input.setSelectionRange(input.value.length,input.value.length)}}}
 
