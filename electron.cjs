@@ -8,6 +8,7 @@ const SockJS = require('sockjs-client');
 const { autoUpdater } = require('electron-updater');
 const { spawn } = require('child_process');
 const ffmpegStatic = require('ffmpeg-static');
+const {createEditorIntelligence}=require('./editor-intelligence.cjs');
 
 // Keep the legacy CTRL HQ user-data directory during the visible MATHAN HQ rebrand.
 // This preserves workspace state, secure tokens, logs and media references across v0.7.
@@ -540,7 +541,7 @@ ${compact}`;
   const data = await openAIJson(OPENAI_RESPONSES_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-6-luna', reasoning: { effort: 'low' }, input: prompt })
+    body: JSON.stringify({ model: 'gpt-4.1-mini', input: prompt })
   });
   return parseModelJson(responseOutputText(data), { suggestions: [], voNeeds: [] });
 }
@@ -565,7 +566,7 @@ ${storyContextText(context)}`
   const data = await openAIJson(OPENAI_RESPONSES_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-6-luna', reasoning: { effort: 'low' }, input: [{ role: 'user', content }] })
+    body: JSON.stringify({ model: 'gpt-4.1-mini', input: [{ role: 'user', content }] })
   });
   const parsed = parseModelJson(responseOutputText(data), { summary: '', shots: [] });
   parsed.shots = (Array.isArray(parsed.shots) ? parsed.shots : []).map(shot => {
@@ -646,13 +647,14 @@ async function analyzeFootage(payload = {}) {
     summary: String(visual.summary || ''),
     suggestions: [...speechSuggestions, ...visualSuggestions],
     voNeeds: Array.isArray(transcriptIdeas.voNeeds) ? transcriptIdeas.voNeeds : [],
-    models: { transcription: 'gpt-4o-transcribe-diarize', story: 'gpt-6-luna', vision: 'gpt-6-luna' }
+    models: { transcription: 'gpt-4o-transcribe-diarize', story: 'gpt-4.1-mini', vision: 'gpt-4.1-mini' }
   };
   await fs.promises.writeFile(path.join(folder, 'analysis.json'), JSON.stringify(result, null, 2), 'utf8');
   sendAiEvent({ assetId, phase: 'done', progress: 100, message: 'Footage skim complete.' });
   return result;
 }
 
+const editorAI=createEditorIntelligence({openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent});
 const UPDATE_REPO = 'Cyvalis/ctrl-hq';
 
 function compareVersions(a, b) {
@@ -1370,7 +1372,7 @@ app.whenReady().then(() => {
     configured: !!getSecureSecret('openaiApiKey'),
     ffmpegAvailable: !!ffmpegBinary() && fs.existsSync(ffmpegBinary()),
     transcriptionModel: 'gpt-4o-transcribe-diarize',
-    skimModel: 'gpt-6-luna'
+    skimModel: 'gpt-4.1-mini'
   }));
 
   ipcMain.handle('ai:configure', async (_event, apiKey) => {
@@ -1379,7 +1381,7 @@ app.whenReady().then(() => {
       setSecureSecret('openaiApiKey', '');
       return { configured: false };
     }
-    const response = await fetch('https://api.openai.com/v1/models/gpt-6-luna', {
+    const response = await fetch('https://api.openai.com/v1/models/gpt-4.1-mini', {
       headers: { Authorization: `Bearer ${value}` }
     });
     if (!response.ok) {
@@ -1406,6 +1408,22 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle('ai:editor:reference', async (_event, payload) => editorAI.analyzeReference(payload));
+  ipcMain.handle('ai:editor:scan', async (_event, payload) => editorAI.deepScan(payload));
+  ipcMain.handle('ai:editor:brief', async (_event, payload) => editorAI.creativeBrief(payload));
+  ipcMain.handle('ai:editor:match', async (_event, payload) => editorAI.rankCandidates(payload));
+  ipcMain.handle('edit:export', async (_event, payload) => {
+    const data=payload?.data, filename=payload?.filename;
+    if(typeof data!=='string'||data.length>12*1024*1024)throw new Error('Invalid or oversized edit export.');
+    const name=String(filename||'paper-edit.json').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,120);
+    const extension=path.extname(name).toLowerCase();
+    if(!['.json','.csv','.txt'].includes(extension))throw new Error('Use JSON, CSV or TXT exports.');
+    const chosen=await dialog.showSaveDialog(mainWindow,{title:'Export edit decisions',defaultPath:name,
+      filters:[{name:'Edit plan',extensions:[extension.slice(1)]}]});
+    if(chosen.canceled||!chosen.filePath)return{saved:false};
+    await fs.promises.writeFile(chosen.filePath,data,'utf8');
+    return{saved:true,path:chosen.filePath};
+  });
   ipcMain.handle('ai:transcript', async (_event, assetId) => {
     const file = path.join(analysisFolder(assetId), 'transcript.json');
     if (!fs.existsSync(file)) return { segments: [] };
