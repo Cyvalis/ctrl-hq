@@ -13,6 +13,10 @@ const storyRoom = fs.readFileSync(path.join(root, 'story-room.js'), 'utf8');
 const storyRoomCss = fs.readFileSync(path.join(root, 'story-room.css'), 'utf8');
 const workspaceLayout = fs.readFileSync(path.join(root, 'workspace-layout.js'), 'utf8');
 const workspaceCss = fs.readFileSync(path.join(root, 'workspace-layout.css'), 'utf8');
+const editStudio = fs.readFileSync(path.join(root, 'edit-studio.js'), 'utf8');
+const editCore = fs.readFileSync(path.join(root, 'edit-core.js'), 'utf8');
+const editCss = fs.readFileSync(path.join(root, 'edit-studio.css'), 'utf8');
+const editorAI = fs.readFileSync(path.join(root, 'editor-intelligence.cjs'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'build-windows.yml'), 'utf8');
 
@@ -59,6 +63,9 @@ test('application JavaScript parses', () => {
   assert.doesNotThrow(() => new vm.Script(appScript(), { filename: 'CTRL-HQ-Preview.html' }));
   assert.doesNotThrow(() => new vm.Script(storyRoom, { filename: 'story-room.js' }));
   assert.doesNotThrow(() => new vm.Script(workspaceLayout, { filename: 'workspace-layout.js' }));
+  assert.doesNotThrow(() => new vm.Script(editStudio, { filename: 'edit-studio.js' }));
+  assert.doesNotThrow(() => new vm.Script(editCore, { filename: 'edit-core.js' }));
+  assert.doesNotThrow(() => new vm.Script(editorAI, { filename: 'editor-intelligence.cjs' }));
 });
 
 test('prototype prompt dialogs are gone', () => {
@@ -68,7 +75,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.9.1');
+  assert.equal(pkg.version, '0.10.0');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -78,6 +85,7 @@ test('dependencies are pinned rather than latest ranges', () => {
   assert.ok(pkg.build.files.includes('story-room.css'));
   assert.ok(pkg.build.files.includes('workspace-layout.js'));
   assert.ok(pkg.build.files.includes('workspace-layout.css'));
+  for(const file of ['edit-studio.js','edit-studio.css','edit-core.js','editor-intelligence.cjs'])assert.ok(pkg.build.files.includes(file));
   assert.ok(pkg.build.asarUnpack.includes('node_modules/ffmpeg-static/**'));
   for (const value of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
     assert.equal(String(value).includes('latest'), false);
@@ -206,7 +214,7 @@ test('backup payload strips credentials and adds a format envelope', () => {
   })()`, ctx);
   const payload = JSON.parse(raw);
   assert.equal(payload.format, 'ctrl-hq-backup');
-  assert.equal(payload.appVersion, '0.9.1');
+  assert.equal(payload.appVersion, '0.10.0');
   assert.equal(payload.workspace.integrations.twitch.accessToken, undefined);
   assert.equal(payload.workspace.integrations.streamlabs.token, undefined);
   assert.equal(payload.workspace.integrations.obs.password, '');
@@ -721,7 +729,7 @@ test('Footage Pool treats off-stream material as first-class story evidence', ()
 
 test('AI footage skim is explicit conservative and source-limited', () => {
   assert.match(electron, /gpt-4o-transcribe-diarize/);
-  assert.match(electron, /gpt-6-luna/);
+  assert.match(electron, /gpt-4.1-mini/);
   assert.match(electron, /segment_time', '480'/);
   assert.match(electron, /maxFrames = 10/);
   assert.match(electron, /frames are NOT continuous video/i);
