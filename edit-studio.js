@@ -294,7 +294,22 @@ function renderBrief(el){
  const i=project(),e=editor(),brief=e.brief;
  let result='<h4>Director’s brief</h4><p>Use the Journey, imported footage and references to shape a single strong final-video concept. AI proposes; you approve.</p>'+
  '<button class="ed-button accent" onclick="MathanEdit.generateBrief()" '+(busy?'disabled':'')+'>'+(busy?'Analysing…':brief?'Regenerate creative direction':'Build creative direction')+'</button>'+
+ '<button class="ed-button" onclick="MathanEdit.critique()">Critique current cut</button>'+
  '<p class="ed-small">Calls the OpenAI API using your configured key. Reference links without local video analysis are notes only.</p>';
+ if(e.critique){
+  const v=e.critique;
+  result+='<div class="ed-section"><strong>Cut critique · '+num(v.analyzedClipCount)+' clips</strong><p>'+safe(v.verdict||'')+'</p>'+
+  '<ul>'+list(v.strengths,5)+'</ul></div>';
+  for(const n of (v.notes||[]).slice(0,14)){
+   const clip=e.clips.find(c=>c.id===n.clipId);
+   result+='<div class="ed-section"><span class="ed-tag">'+safe(n.severity||'medium')+' · '+safe(clip?.label||'Clip')+'</span>'+
+   '<small>'+safe(n.issue||'')+'</small><p>'+safe(n.action||'')+'</p>'+
+   (n.pacing?'<small>Pacing: '+safe(n.pacing)+'</small>':'')+
+   '<button class="ed-button" data-clipid="'+safe(n.clipId)+'" onclick="MathanEdit.inspectClip(this.dataset.clipid)">Select clip</button></div>';
+  }
+  if(v.gaps?.length)result+='<div class="ed-section"><strong>Coverage gaps</strong><ul>'+list(v.gaps,9)+'</ul></div>';
+  if(v.pickupActions?.length)result+='<div class="ed-section"><strong>Pickup shots</strong><ul>'+list(v.pickupActions,8)+'</ul></div>';
+ }
  if(brief){
   result+='<div class="ed-section"><strong>'+safe(brief.workingTitle||'Untitled story')+'</strong><p>'+safe(brief.logline||'')+'</p><span class="ed-tag">'+safe(brief.tone||'')+' · '+num(brief.targetMinutes)+' min target</span>'+
    '<small>Viewer promise: '+safe(brief.audiencePromise||'')+'</small><small>Core question: '+safe(brief.centralQuestion||'')+'</small></div>'+
@@ -415,6 +430,17 @@ async function generateBrief(){
   snapshot();editor().brief=brief;save(false);toast('A creative direction is ready to review');
  });
 }
+async function critiqueCut(){
+ const ed=editor();
+ if(!ed?.clips?.length)return toast('Place clips on the timeline first');
+ if(!window.ctrlhq?.ai?.editorCritique)return toast('Update the app for AI critique');
+ await withBusy('Timeline critique',async()=>{
+  const result=await window.ctrlhq.ai.editorCritique({brief:JSON.stringify(ed.brief||project().workshop.premise||''),
+   clips:ed.clips.map(c=>({id:c.id,track:c.track,timelineStart:c.timelineStart,duration:Core.duration(c),
+    label:c.label,role:c.narrativeRole,verified:c.verified,notes:c.editNotes||''}))});
+  snapshot();ed.critique=result;save(false);panel='brief';toast('Timeline critique updated');
+ });
+}
 async function scan(id,detail){
  const a=asset(id);if(!a||!window.ctrlhq?.ai?.editorScan)return toast('Choose an imported local video');
  focusedAsset=id;
@@ -497,7 +523,7 @@ window.MathanEdit={
  seek,skip:v=>seek(playhead+v),play,lane:e=>{if(e.target.classList.contains('ed-track-lane'))seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom)},
  ruler:e=>seek((e.clientX-e.currentTarget.getBoundingClientRect().left)/editor().zoom),
  snap:v=>updateToggle('snap',v),zoom:changeZoom,fps:v=>updateToggle('fps',num(v)),field:changeClip,verify,
- panel:setPanel,toggleAi,generateBrief,addReference,removeReference,analyzeReference:analyseRef,scan,
+ panel:setPanel,toggleAi,generateBrief,critique:critiqueCut,inspectClip:chooseClip,addReference,removeReference,analyzeReference:analyseRef,scan,
  scanFocused:()=>focusedAsset?scan(focusedAsset,$('edScanDepth')?.value||'quick'):toast('Select a video in the Media bin first'),
  find:findMatches,accept:fromCandidate,ignore,previewCandidate,exportCSV,exportJSON
 };
