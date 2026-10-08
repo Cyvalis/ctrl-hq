@@ -168,6 +168,32 @@ function createEditorIntelligence(deps){
       .sort((a,b)=>b.score-a.score).slice(0,20);
     return{matches,analyzedCandidates:entries.length,reviewRequired:true,model};
   }
-  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates};
+  async function critiqueTimeline(input={}){
+    const clips=(Array.isArray(input.clips)?input.clips:[]).slice(0,170)
+      .map(c=>({id:clean(c.id,100),track:clean(c.track,10),timelineStart:bounded(c.timelineStart,0,100000),
+        seconds:bounded(c.duration,0,60000),label:clean(c.label,150),
+        narrativeRole:clean(c.role,40),verified:!!c.verified,notes:clean(c.notes,150)}))
+      .filter(c=>c.id&&c.seconds>0);
+    if(!clips.length)return{verdict:'The timeline is empty.',notes:[],gaps:['Add a hook and at least one piece of evidence before requesting feedback.']};
+    const known=new Set(clips.map(c=>c.id));
+    const answer=await jsonIdea('You are reviewing an EDIT DECISION LIST for pacing and narrative structure. This is NOT the rendered film. '+
+      'Use only the listed clips, their ordered positions, duration and creator labels. '+
+      'Do not invent what happens on-screen, what is said, or which soundtrack plays. '+
+      'Aim for a strong hook, clear goal, varied rhythm, escalation and payoff. '+
+      'Be candid and specific; especially call out overly long similar beats, missing explanations and abrupt jumps. '+
+      'Return JSON {"verdict":"...","notes":[{"clipId":"existing id","severity":"high|medium|low","issue":"...","action":"...","pacing":"..."}],'+
+      '"gaps":["..."],"pickupActions":["..."],"strengths":["..."]}. At most 14 notes.'+
+      '\nBRIEF '+clean(input.brief,2500)+'\nACTUAL EDIT CLIPS '+JSON.stringify(clips));
+    return{verdict:clean(answer.verdict,1000),
+      notes:(Array.isArray(answer.notes)?answer.notes:[]).filter(n=>known.has(n.clipId)).slice(0,14).map(n=>({
+        clipId:n.clipId,severity:clean(n.severity,10),issue:clean(n.issue,330),
+        action:clean(n.action,500),pacing:clean(n.pacing,260)
+      })),
+      gaps:(Array.isArray(answer.gaps)?answer.gaps:[]).slice(0,12).map(x=>clean(x,360)),
+      pickupActions:(Array.isArray(answer.pickupActions)?answer.pickupActions:[]).slice(0,10).map(x=>clean(x,360)),
+      strengths:(Array.isArray(answer.strengths)?answer.strengths:[]).slice(0,10).map(x=>clean(x,360)),
+      analyzedClipCount:clips.length,at:new Date().toISOString(),reviewRequired:true,model};
+  }
+  return{model,analyzeReference,deepScan,creativeBrief,rankCandidates,critiqueTimeline};
 }
 module.exports={createEditorIntelligence};
