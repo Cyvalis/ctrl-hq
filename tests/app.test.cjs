@@ -145,7 +145,7 @@ test('Story hub and live entry points are first class navigation destinations', 
 });
 
 test('responsive layout supports window changes and multi-column Story Room adaptation', () => {
-  assert.match(workspaceCss, /height:100dvh/);
+  assert.match(workspaceCss, /height:\s*100dvh/);
   assert.match(workspaceCss, /min-width: 0 !important/);
   assert.match(workspaceCss, /@media\(max-width:1279px\)/);
   assert.match(workspaceCss, /@media\(max-width:1020px\)/);
