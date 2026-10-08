@@ -25,7 +25,9 @@
     "files": [
       "CTRL-HQ-Preview.html",
       "electron.cjs",
-      "preload.cjs"
+      "preload.cjs",
+      "story-room.js",
+      "story-room.css"
     ],
     "win": {
       "target": "nsis"
