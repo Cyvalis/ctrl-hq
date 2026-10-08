@@ -1486,6 +1486,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ai:editor:brief', async (_event, payload) => editorAI.creativeBrief(payload));
   ipcMain.handle('ai:editor:match', async (_event, payload) => editorAI.rankCandidates(payload));
   ipcMain.handle('ai:editor:critique', async (_event, payload) => editorAI.critiqueTimeline(payload));
+  ipcMain.handle('ai:editor:director', async (_event, payload) => editorAI.directorSuggest(payload));
   ipcMain.handle('ai:editor:assemble', async (_event, payload={})=>{
     const count=Array.isArray(payload.candidates)?payload.candidates.length:0;
     appendLog('info','AI paper edit assembly started',{count});
