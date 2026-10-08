@@ -6,8 +6,8 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 
 function createEditorIntelligence(deps){
-  const {openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent}=deps;
-  const model='gpt-4.1-mini';
+  const {openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent,modelJson,aiPreferences}=deps;
+  const model=typeof aiPreferences==='function'?(aiPreferences().provider==='ollama'?'Ollama local':'gpt-4.1-mini'):'gpt-4.1-mini';
   const clean=(value,limit=300)=>String(value||'').slice(0,limit);
   const bounded=(value,min,max)=>Math.max(min,Math.min(max,Number(value)||0));
   function validateSource(filePath){
@@ -16,15 +16,22 @@ function createEditorIntelligence(deps){
     return p;
   }
   async function jsonIdea(text,frames=[]){
+    const prompt=clean(text,30000)+'\nReply with one JSON object only, no code fences.';
+    if(typeof modelJson==='function'){
+      const images=[];
+      for(const f of frames)images.push((await fs.promises.readFile(f.file)).toString('base64'));
+      return modelJson(prompt,images);
+    }
     requireOpenAIKey();
-    const content=[{type:'input_text',text:clean(text,30000)+'\nReply with one JSON object only, no code fences.'}];
-    for(const f of frames)content.push({type:'input_image',image_url:'data:image/jpeg;base64,'+(await fs.promises.readFile(f.file)).toString('base64'),detail:'low'});
+    const content=[{type:'input_text',text:prompt}];
+    for(const f of frames)content.push({type:'input_image',
+      image_url:'data:image/jpeg;base64,'+(await fs.promises.readFile(f.file)).toString('base64'),detail:'low'});
     const data=await openAIJson('https://api.openai.com/v1/responses',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model,input:[{role:'user',content}],max_output_tokens:3500,text:{format:{type:'json_object'}}})
     });
     const result=parseModelJson(responseOutputText(data),null);
-    if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('AI returned an invalid planning response; no project data was changed.');
+    if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('AI returned invalid JSON; no project data changed.');
     return result;
   }
   async function framesAt(filePath,assetId,seconds,prefix){
