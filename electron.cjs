@@ -688,7 +688,14 @@ async function analyzeFootage(payload = {}) {
   return result;
 }
 
-const editorAI=createEditorIntelligence({openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent,modelJson,aiPreferences});
+async function ensureVisionProvider(){
+  if(aiPreferences().provider==='openai'){requireOpenAIKey();return{provider:'openai'};}
+  const status=await localAI.status();
+  if(!status.connected)throw new Error(status.error||'Ollama is offline. Start Ollama before visual skimming.');
+  if(!status.visionReady)throw new Error('No compatible Ollama vision model found. In Settings → AI provider, install and select gemma3:4b or qwen3-vl:8b, then Refresh models.');
+  return{provider:'ollama',model:status.visionModel};
+}
+const editorAI=createEditorIntelligence({openAIJson,responseOutputText,parseModelJson,runProcess,ffmpegBinary,probeMediaFile,analysisFolder,requireOpenAIKey,sendAiEvent,modelJson,aiPreferences,ensureVisionProvider});
 const UPDATE_REPO = 'Cyvalis/ctrl-hq';
 
 function compareVersions(a, b) {
@@ -1458,7 +1465,23 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('ai:editor:reference', async (_event, payload) => editorAI.analyzeReference(payload));
-  ipcMain.handle('ai:editor:scan', async (_event, payload) => editorAI.deepScan(payload));
+  ipcMain.handle('ai:editor:scan', async (_event, payload={})=>{
+    const assetId=safeAnalysisId(payload?.assetId);
+    appendLog('info','Edit Studio visual skim started',{assetId,
+      file:path.basename(String(payload?.filePath||'')),detail:payload?.detail});
+    try{
+      const result=await editorAI.deepScan(payload);
+      appendLog('info','Edit Studio visual skim complete',{assetId,
+        frames:result.framesInspected,candidates:result.suggestions?.length||0});
+      return result;
+    }catch(error){
+      const message=error?.message||'Unknown visual skim error';
+      appendLog('error','Edit Studio visual skim failed',{assetId,message});
+      sendAiEvent({assetId,operation:'editor-scan',phase:'error',progress:0,
+        message:'Visual skim failed: '+message});
+      throw error;
+    }
+  });
   ipcMain.handle('ai:editor:brief', async (_event, payload) => editorAI.creativeBrief(payload));
   ipcMain.handle('ai:editor:match', async (_event, payload) => editorAI.rankCandidates(payload));
   ipcMain.handle('ai:editor:critique', async (_event, payload) => editorAI.critiqueTimeline(payload));
