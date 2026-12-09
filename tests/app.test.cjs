@@ -127,7 +127,7 @@ test('layout preferences sanitize unknown tabs and keep Home reachable', () => {
     density:'compact',contentWidth:'wide',storyEmphasis:'assistant',liveFocus:'chat'
   }))`,ctx));
   assert.equal(value.preset,'editing');
-  assert.equal(value.navOrder.length,10);
+  assert.equal(value.navOrder.length,11);
   assert.equal(value.navOrder[0],'library');
   assert.equal(value.navOrder[1],'stories');
   assert.equal(new Set(value.navOrder).size,10);
@@ -142,7 +142,7 @@ test('workspace presets preserve every feature through More tools', () => {
   const ctx=layoutRuntime();
   for (const name of ['creator','live','editing','minimal','all']) {
     const c=JSON.parse(vm.runInContext(`JSON.stringify(window.MathanLayout.forPreset('${name}'))`,ctx));
-    assert.equal(c.navOrder.length,10);
+    assert.equal(c.navOrder.length,11);
     assert.ok(c.navOrder.includes('streams'));
     assert.ok(c.navOrder.includes('insights'));
     assert.equal(c.hiddenTabs.includes('today'),false);
