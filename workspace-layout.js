@@ -259,6 +259,7 @@
     show=function(v){
       originalShow(v);
       if(v==='stories')renderStoriesHub();
+      if(v==='cadence'&&window.renderCadence)window.renderCadence();
       if(v==='stories'){
         const context=document.querySelector('#topContextLabel');if(context)context.textContent='Stories';
       }
@@ -279,9 +280,10 @@
     renderStoriesHub();
     if(currentView==='settings')renderSettings();
     if(currentView==='stories')show('stories');
+    if(currentView==='cadence')show('cadence');
     document.addEventListener('keydown',e=>{
       if(e.altKey&&!e.ctrlKey&&!e.metaKey){
-        const match={'1':'today','2':'journeys','3':'stories','4':'library','5':'streams'}[e.key];
+        const match={'1':'today','2':'journeys','3':'stories','4':'library','5':'streams','6':'cadence'}[e.key];
         if(match){e.preventDefault();go(match)}
       }
     });
