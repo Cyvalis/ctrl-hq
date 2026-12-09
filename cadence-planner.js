@@ -53,5 +53,5 @@ window.cadenceSaveHook=()=>{const title=document.getElementById('cadenceHookTitl
 window.cadenceRemoveHook=id=>{data().hooks=data().hooks.filter(x=>x.id!==id);persist()};
 window.cadencePlanHook=id=>{const h=data().hooks.find(x=>x.id===id);if(!h)return;state.streams.push({id:uid('stream'),title:h.title,category:'',date:'',time:'',goals:[h.premise||'Deliver the stream hook'],completedGoals:[],talkingPoints:[h.premise||''].filter(Boolean),status:'Planned',moments:[],sessionEvents:[],recordingAssetId:'',recordingSessionZeroSeconds:0,storyHarvest:{},journeyId:'',planOrder:nextPlanOrder(),createdAt:new Date().toISOString()});save();show('streams');toast('Added to stream backlog')};
 window.cadenceAddPivot=()=>{const title=prompt('What changed?');if(!title||!title.trim())return;const note=prompt('What did you learn or decide?')||'';data().pivots.push({id:uid('pivot'),title:title.trim(),note:note.trim(),date:new Date().toLocaleDateString('en-GB')});persist()};
-document.addEventListener('DOMContentLoaded',()=>{const original=window.show;if(typeof original==='function'&&!window.__cadenceShowWrapped){window.show=function(v){original(v);if(v==='cadence')render()};window.__cadenceShowWrapped=true}if(typeof state!=='undefined'){data();if(currentView==='cadence')render()}},{once:true});
+
 })();
