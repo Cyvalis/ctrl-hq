@@ -268,7 +268,7 @@
     originalRenderSettings=renderSettings;
     renderSettings=function(){originalRenderSettings();injectLayoutSettings()};
     originalRenderAll=renderAll;
-    renderAll=function(){originalRenderAll();renderStoriesHub();renderNavigation()};
+    renderAll=function(){originalRenderAll();renderStoriesHub();renderNavigation();if(currentView==='cadence'&&window.renderCadence)window.renderCadence()};
   }
   function start(){
     if(initialized)return;
