@@ -130,7 +130,7 @@ test('layout preferences sanitize unknown tabs and keep Home reachable', () => {
   assert.equal(value.navOrder.length,11);
   assert.equal(value.navOrder[0],'library');
   assert.equal(value.navOrder[1],'stories');
-  assert.equal(new Set(value.navOrder).size,10);
+  assert.equal(new Set(value.navOrder).size,11);
   assert.equal(value.hiddenTabs.includes('today'),false);
   assert.equal(value.hiddenTabs.includes('stories'),true);
   assert.equal(value.sidebarMode,'auto');
