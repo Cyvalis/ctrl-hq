@@ -5,6 +5,7 @@
   const NAV = [
     {id:'today',title:'Home',symbol:'⌂',group:'Overview',always:true,why:'Overview of active work, integrations and what to do next.'},
     {id:'journeys',title:'Journeys',symbol:'◈',group:'Plan',why:'Maintain the ongoing story, current chapter and next recording mission.'},
+    {id:'cadence',title:'Cadence',symbol:'⌁',group:'Plan',why:'Plan sustainable weekly output and long-range music releases.'},
     {id:'streams',title:'Streams',symbol:'●',group:'Plan',why:'Manage the scheduled and unscheduled recording backlog.'},
     {id:'stories',title:'Stories',symbol:'▣',group:'Produce',why:'Enter a video project without searching through the content board.'},
     {id:'library',title:'Footage Pool',symbol:'▧',group:'Produce',why:'Find and classify raw footage, including off-stream recordings.'},
@@ -193,13 +194,14 @@
   function filterStories(q,keepFocus=false){storySearch=String(q||'').trim().toLowerCase();renderStoriesHub();if(!keepFocus){const input=document.querySelector('#stories input[aria-label="Filter story projects"]');input?.focus();if(input){input.setSelectionRange(input.value.length,input.value.length)}}}
 
   const featureRanks={
-    'today':'Core','journeys':'Core','stories':'Core','library':'Core','streams':'Core','live':'Core',
+    'today':'Core','journeys':'Core','cadence':'Core','stories':'Core','library':'Core','streams':'Core','live':'Core',
     'content':'Supporting','clips':'Supporting','calendar':'Optional','insights':'Optional'
   };
   function renderFeatureMap(){
     const observed={
       today:state.items.length+' content projects',
       journeys:(state.journeys||[]).filter(j=>j.status==='Active').length+' active journeys',
+      cadence:(state.cadence?.projects||[]).length+' music projects',
       stories:state.items.filter(i=>i.type==='Video').length+' video projects',
       library:state.assets.length+' media references',
       streams:state.streams.filter(s=>s.status==='Planned').length+' planned streams',
