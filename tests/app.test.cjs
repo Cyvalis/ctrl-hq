@@ -815,3 +815,9 @@ test('Control Room layout adapts its real markup to compact and short windows', 
   assert.match(html, /@media\(max-width:900px\)\{\s*\.sm-clean-layout\{height:calc\(100vh - 112px\);grid-template-columns:minmax\(0,1fr\);overflow:auto\}/);
   assert.match(html, /@media\(max-height:760px\) and \(min-width:901px\)/);
 });
+
+
+test('Edit Studio backdrop also ignores text-selection mouse releases', () => {
+  assert.match(editStudio, /addEventListener\('click',e=>\{if\(e\.target===e\.currentTarget\)editClose\(\)\}\)/);
+  assert.doesNotMatch(editStudio, /e\.target\.id==='editStudioModal'/);
+});
