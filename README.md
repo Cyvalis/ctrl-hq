@@ -1,4 +1,24 @@
-# MATHAN HQ v0.10.4 — Creative Director + Resolve-first Handoff
+# MATHAN HQ v0.11.0 — The creative workstation
+
+MATHAN HQ now brings the **Cadence Studio planning system** into the existing creator workspace. This is an integrated workspace, not a second app or a duplicated calendar.
+
+## Cadence planning
+
+- **Cadence** is a first-class Plan destination for long-range music releases, sustainable weekly targets, energy-aware next steps, studio setup and stream hooks.
+- The 2027 cover runway starts with three editable release projects. Each has its own milestone checklist and progress, with a direct handoff into the existing Stories / Edit Studio workflow.
+- Weekly rhythm targets draw on existing MATHAN HQ records for completed streams and published short-form work. Music sessions and community touches can be logged manually.
+- Stream hooks can be sent directly into the existing stream backlog. Calendar, content pipeline, Journeys, Footage Pool, Story Room, Edit Studio and Control Room remain the single source of truth for their own work.
+- Cadence data is stored inside the existing workspace state and is included in normal local backup/restore. Existing user data and integrations are retained.
+
+## A complete creative loop
+
+**Plan → Stream → Capture → Shape the story → Edit → Publish → Review → Adjust.**
+
+Use Cadence to decide what matters and how much to take on. Use Journeys and Streams to plan the recording, Control Room to run it, Footage Pool and Story Room to find the story, Edit Studio to build a non-destructive rough cut, and Content Pipeline / Calendar / Insights to finish and learn from the release.
+
+The existing local-first AI policy, streaming integrations, editing tools and DaVinci Resolve handoff remain part of MATHAN HQ. No automatic cloud-AI fallback is introduced.
+
+---
 
 Edit Studio now produces an **editable FCPXML rough cut**, rather than treating the CSV/JSON plan as the primary output.
 

@@ -16,6 +16,8 @@ const workspaceCss = fs.readFileSync(path.join(root, 'workspace-layout.css'), 'u
 const editStudio = fs.readFileSync(path.join(root, 'edit-studio.js'), 'utf8');
 const editCore = fs.readFileSync(path.join(root, 'edit-core.js'), 'utf8');
 const editCss = fs.readFileSync(path.join(root, 'edit-studio.css'), 'utf8');
+const cadencePlanner = fs.readFileSync(path.join(root, 'cadence-planner.js'), 'utf8');
+const cadenceCss = fs.readFileSync(path.join(root, 'cadence-planner.css'), 'utf8');
 const editorAI = fs.readFileSync(path.join(root, 'editor-intelligence.cjs'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'build-windows.yml'), 'utf8');
@@ -55,6 +57,7 @@ function runtime() {
     clearInterval: () => {},
     confirm: () => true,
   });
+  new vm.Script(cadencePlanner, { filename: 'cadence-planner.js' }).runInContext(context);
   new vm.Script(appScript({ runnable: true }), { filename: 'CTRL-HQ-Preview.html' }).runInContext(context);
   return context;
 }
@@ -65,6 +68,7 @@ test('application JavaScript parses', () => {
   assert.doesNotThrow(() => new vm.Script(workspaceLayout, { filename: 'workspace-layout.js' }));
   assert.doesNotThrow(() => new vm.Script(editStudio, { filename: 'edit-studio.js' }));
   assert.doesNotThrow(() => new vm.Script(editCore, { filename: 'edit-core.js' }));
+  assert.doesNotThrow(() => new vm.Script(cadencePlanner, { filename: 'cadence-planner.js' }));
   assert.doesNotThrow(() => new vm.Script(editorAI, { filename: 'editor-intelligence.cjs' }));
 });
 
@@ -75,7 +79,7 @@ test('prototype prompt dialogs are gone', () => {
 });
 
 test('dependencies are pinned rather than latest ranges', () => {
-  assert.equal(pkg.version, '0.10.4');
+  assert.equal(pkg.version, '0.11.0');
   assert.equal(pkg.devDependencies.electron, '44.4.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.15.3');
   assert.equal(pkg.dependencies['sockjs-client'], '1.6.1');
@@ -85,6 +89,8 @@ test('dependencies are pinned rather than latest ranges', () => {
   assert.ok(pkg.build.files.includes('story-room.css'));
   assert.ok(pkg.build.files.includes('workspace-layout.js'));
   assert.ok(pkg.build.files.includes('workspace-layout.css'));
+  assert.ok(pkg.build.files.includes('cadence-planner.js'));
+  assert.ok(pkg.build.files.includes('cadence-planner.css'));
   for(const file of ['edit-studio.js','edit-studio.css','edit-core.js','editor-intelligence.cjs'])assert.ok(pkg.build.files.includes(file));
   assert.ok(pkg.build.asarUnpack.includes('node_modules/ffmpeg-static/**'));
   for (const value of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
@@ -104,6 +110,9 @@ test('layout settings use workspace storage without migrating or replacing profi
   assert.match(workspaceLayout, /state\.ui\.workspaceLayout/);
   assert.match(html, /workspace-layout\.js/);
   assert.match(html, /workspace-layout\.css/);
+  assert.match(html, /cadence-planner\.js/);
+  assert.match(html, /cadence-planner\.css/);
+  assert.match(html, /id="cadence"/);
   assert.match(html, /id="stories"/);
   assert.match(workspaceLayout, /function applyLayout\(/);
   assert.match(electron, /app\.setPath\('userData', path\.join\(app\.getPath\('appData'\), 'ctrl-hq'\)\)/);
@@ -118,10 +127,10 @@ test('layout preferences sanitize unknown tabs and keep Home reachable', () => {
     density:'compact',contentWidth:'wide',storyEmphasis:'assistant',liveFocus:'chat'
   }))`,ctx));
   assert.equal(value.preset,'editing');
-  assert.equal(value.navOrder.length,10);
+  assert.equal(value.navOrder.length,11);
   assert.equal(value.navOrder[0],'library');
   assert.equal(value.navOrder[1],'stories');
-  assert.equal(new Set(value.navOrder).size,10);
+  assert.equal(new Set(value.navOrder).size,11);
   assert.equal(value.hiddenTabs.includes('today'),false);
   assert.equal(value.hiddenTabs.includes('stories'),true);
   assert.equal(value.sidebarMode,'auto');
@@ -133,7 +142,7 @@ test('workspace presets preserve every feature through More tools', () => {
   const ctx=layoutRuntime();
   for (const name of ['creator','live','editing','minimal','all']) {
     const c=JSON.parse(vm.runInContext(`JSON.stringify(window.MathanLayout.forPreset('${name}'))`,ctx));
-    assert.equal(c.navOrder.length,10);
+    assert.equal(c.navOrder.length,11);
     assert.ok(c.navOrder.includes('streams'));
     assert.ok(c.navOrder.includes('insights'));
     assert.equal(c.hiddenTabs.includes('today'),false);
@@ -771,4 +780,17 @@ test('Chat moderation clearly distinguishes broadcaster messages from viewer mod
   assert.match(html, /class="chat-self"/);
   assert.match(html, /Broadcaster messages cannot be deleted, timed out or banned/);
   assert.match(html, /m\.userId&&!self/);
+});
+
+test('Cadence planner seeds and migrates inside the existing workspace state', () => {
+  const ctx = runtime();
+  const cadence = JSON.parse(vm.runInContext('JSON.stringify(state.cadence)', ctx));
+  assert.equal(cadence.projects.length, 3);
+  assert.equal(cadence.launchTasks.length, 5);
+  assert.equal(cadence.targets.streams, 2);
+  const migrated = ctx.window.CadencePlanner.migrate({ energyMode: 'Low', projects: [{ id: 'kept', title: 'My project', tasks: ['One'], done: { 0: true } }] });
+  assert.equal(migrated.energyMode, 'Low');
+  assert.equal(migrated.projects[0].title, 'My project');
+  assert.equal(migrated.projects[0].done[0], true);
+  assert.equal(migrated.launchTasks.length, 5);
 });

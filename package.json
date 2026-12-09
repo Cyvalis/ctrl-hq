@@ -1,8 +1,8 @@
 {
   "name": "ctrl-hq",
-  "version": "0.10.4",
+  "version": "0.11.0",
   "private": true,
-  "description": "JackMathan creator studio for journeys, footage intelligence, story building and live production",
+  "description": "A local-first creative workstation for planning, streaming, footage intelligence, story building and publishing",
   "main": "electron.cjs",
   "scripts": {
     "start": "electron .",
@@ -36,7 +36,9 @@
       "editor-intelligence.cjs",
       "local-ai.cjs",
       "local-whisper.cjs",
-      "resolve-export.cjs"
+      "resolve-export.cjs",
+      "cadence-planner.js",
+      "cadence-planner.css"
     ],
     "win": {
       "target": "nsis"

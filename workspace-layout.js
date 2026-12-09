@@ -5,6 +5,7 @@
   const NAV = [
     {id:'today',title:'Home',symbol:'⌂',group:'Overview',always:true,why:'Overview of active work, integrations and what to do next.'},
     {id:'journeys',title:'Journeys',symbol:'◈',group:'Plan',why:'Maintain the ongoing story, current chapter and next recording mission.'},
+    {id:'cadence',title:'Cadence',symbol:'⌁',group:'Plan',why:'Plan sustainable weekly output and long-range music releases.'},
     {id:'streams',title:'Streams',symbol:'●',group:'Plan',why:'Manage the scheduled and unscheduled recording backlog.'},
     {id:'stories',title:'Stories',symbol:'▣',group:'Produce',why:'Enter a video project without searching through the content board.'},
     {id:'library',title:'Footage Pool',symbol:'▧',group:'Produce',why:'Find and classify raw footage, including off-stream recordings.'},
@@ -193,13 +194,14 @@
   function filterStories(q,keepFocus=false){storySearch=String(q||'').trim().toLowerCase();renderStoriesHub();if(!keepFocus){const input=document.querySelector('#stories input[aria-label="Filter story projects"]');input?.focus();if(input){input.setSelectionRange(input.value.length,input.value.length)}}}
 
   const featureRanks={
-    'today':'Core','journeys':'Core','stories':'Core','library':'Core','streams':'Core','live':'Core',
+    'today':'Core','journeys':'Core','cadence':'Core','stories':'Core','library':'Core','streams':'Core','live':'Core',
     'content':'Supporting','clips':'Supporting','calendar':'Optional','insights':'Optional'
   };
   function renderFeatureMap(){
     const observed={
       today:state.items.length+' content projects',
       journeys:(state.journeys||[]).filter(j=>j.status==='Active').length+' active journeys',
+      cadence:(state.cadence?.projects||[]).length+' music projects',
       stories:state.items.filter(i=>i.type==='Video').length+' video projects',
       library:state.assets.length+' media references',
       streams:state.streams.filter(s=>s.status==='Planned').length+' planned streams',
@@ -257,6 +259,7 @@
     show=function(v){
       originalShow(v);
       if(v==='stories')renderStoriesHub();
+      if(v==='cadence'&&window.renderCadence)window.renderCadence();
       if(v==='stories'){
         const context=document.querySelector('#topContextLabel');if(context)context.textContent='Stories';
       }
@@ -265,7 +268,7 @@
     originalRenderSettings=renderSettings;
     renderSettings=function(){originalRenderSettings();injectLayoutSettings()};
     originalRenderAll=renderAll;
-    renderAll=function(){originalRenderAll();renderStoriesHub();renderNavigation()};
+    renderAll=function(){originalRenderAll();renderStoriesHub();renderNavigation();if(currentView==='cadence'&&window.renderCadence)window.renderCadence()};
   }
   function start(){
     if(initialized)return;
@@ -277,9 +280,10 @@
     renderStoriesHub();
     if(currentView==='settings')renderSettings();
     if(currentView==='stories')show('stories');
+    if(currentView==='cadence')show('cadence');
     document.addEventListener('keydown',e=>{
       if(e.altKey&&!e.ctrlKey&&!e.metaKey){
-        const match={'1':'today','2':'journeys','3':'stories','4':'library','5':'streams'}[e.key];
+        const match={'1':'today','2':'journeys','3':'stories','4':'library','5':'streams','6':'cadence'}[e.key];
         if(match){e.preventDefault();go(match)}
       }
     });
