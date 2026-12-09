@@ -805,3 +805,13 @@ test('modal backdrops dismiss only when the backdrop itself is clicked', () => {
   }
   assert.doesNotMatch(html, /document\.querySelector\('#(?:journeyModal|storyLabModal|videoWorkshopModal|captureModal|editModal|streamEditModal|linkModal|assetModal|reviewModal|integrationModal)'\)\.addEventListener\('click',\(\)=>/);
 });
+
+
+test('Control Room layout adapts its real markup to compact and short windows', () => {
+  assert.match(html, /class="sm-clean-layout"/);
+  assert.match(html, /class="sm-stage"/);
+  assert.match(html, /class="sm-chat-column"/);
+  assert.match(html, /@media\(max-width:1180px\)\{\s*\.sm-clean-layout\{grid-template-columns:minmax\(0,1fr\) minmax\(280px,320px\)\}/);
+  assert.match(html, /@media\(max-width:900px\)\{\s*\.sm-clean-layout\{height:calc\(100vh - 112px\);grid-template-columns:minmax\(0,1fr\);overflow:auto\}/);
+  assert.match(html, /@media\(max-height:760px\) and \(min-width:901px\)/);
+});
