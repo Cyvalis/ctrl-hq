@@ -784,9 +784,10 @@ test('Chat moderation clearly distinguishes broadcaster messages from viewer mod
 
 test('Cadence planner seeds and migrates inside the existing workspace state', () => {
   const ctx = runtime();
-  assert.equal(ctx.state.cadence.projects.length, 3);
-  assert.equal(ctx.state.cadence.launchTasks.length, 5);
-  assert.equal(ctx.state.cadence.targets.streams, 2);
+  const cadence = JSON.parse(vm.runInContext('JSON.stringify(state.cadence)', ctx));
+  assert.equal(cadence.projects.length, 3);
+  assert.equal(cadence.launchTasks.length, 5);
+  assert.equal(cadence.targets.streams, 2);
   const migrated = ctx.window.CadencePlanner.migrate({ energyMode: 'Low', projects: [{ id: 'kept', title: 'My project', tasks: ['One'], done: { 0: true } }] });
   assert.equal(migrated.energyMode, 'Low');
   assert.equal(migrated.projects[0].title, 'My project');
