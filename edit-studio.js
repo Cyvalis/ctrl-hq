@@ -909,6 +909,6 @@ window.MathanEdit={
 window.openEditStudio=editOpen;
 document.addEventListener('keydown',shortcuts);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{
- $('editStudioModal')?.addEventListener('click',e=>{if(e.target.id==='editStudioModal')editClose()});
-});else $('editStudioModal')?.addEventListener('click',e=>{if(e.target.id==='editStudioModal')editClose()});
+ $('editStudioModal')?.addEventListener('click',e=>{if(e.target===e.currentTarget)editClose()});
+});else $('editStudioModal')?.addEventListener('click',e=>{if(e.target===e.currentTarget)editClose()});
 })();
