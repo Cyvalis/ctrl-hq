@@ -794,3 +794,14 @@ test('Cadence planner seeds and migrates inside the existing workspace state', (
   assert.equal(migrated.projects[0].done[0], true);
   assert.equal(migrated.launchTasks.length, 5);
 });
+
+
+test('modal backdrops dismiss only when the backdrop itself is clicked', () => {
+  const overlays = ['journeyModal','storyLabModal','videoWorkshopModal','captureModal','editModal','streamEditModal','linkModal','assetModal','reviewModal','integrationModal'];
+  for (const id of overlays) {
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const handler = new RegExp(`document\\.querySelector\\('#${escaped}'\\)\\.addEventListener\\('click',event=>\\{if\\(event\\.target===event\\.currentTarget\\)`);
+    assert.match(html, handler, `${id} should ignore clicks originating inside its panel`);
+  }
+  assert.doesNotMatch(html, /document\.querySelector\('#(?:journeyModal|storyLabModal|videoWorkshopModal|captureModal|editModal|streamEditModal|linkModal|assetModal|reviewModal|integrationModal)'\)\.addEventListener\('click',\(\)=>/);
+});
